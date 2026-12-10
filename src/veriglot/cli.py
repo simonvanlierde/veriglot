@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, get_args
 
 from veriglot import bench as bench_mod
 from veriglot import model as model_mod
+from veriglot import precision as precision_mod
 from veriglot.apply import ApplyReport, apply_decisions
 from veriglot.catalog import is_read_only, load_catalog
 from veriglot.csvio import read_decisions, write_findings
@@ -119,6 +120,12 @@ def _parser() -> argparse.ArgumentParser:
         "--with-checks", action="store_true", help="also run the deterministic checks and merge the findings"
     )
     model.add_argument(
+        "--prompt",
+        choices=("review", "gemba-mqm"),
+        default="review",
+        help="review prompt: veriglot's own (default) or the GEMBA-MQM-style baseline",
+    )
+    model.add_argument(
         "--format",
         choices=("text", "json", "jsonl", "csv"),
         default="text",
@@ -183,6 +190,65 @@ def _bench_parser(sub: argparse._SubParsersAction) -> None:
         help="share of controls the QE threshold flags, on the controls themselves (repeatable; default 0.07 and 0.10)",
     )
     score.add_argument("--format", choices=("text", "json"), default="text", help="output format")
+    samp = bench_sub.add_parser(
+        "sample",
+        help="draw a stratified, seeded sample of a real review run into blind rater sheets and a private key",
+        description=precision_mod.__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    samp.set_defaults(format="json")
+    samp.add_argument("source", type=Path, help="source-language catalog the review ran on")
+    samp.add_argument("targets", type=Path, nargs="+", help="target catalogs the review ran on")
+    samp.add_argument(
+        "--review",
+        type=_named_path,
+        action="append",
+        required=True,
+        metavar="NAME=CSV",
+        help="a model's review-model CSV (repeatable); NAME labels the model in the key, never on the sheet",
+    )
+    samp.add_argument(
+        "--failed",
+        type=_named_path,
+        action="append",
+        default=[],
+        metavar="NAME=LOG",
+        help="that model's review-model stderr; strings it failed to answer are left out",
+    )
+    samp.add_argument("--out", type=Path, required=True, help="output directory: sheets, key.jsonl, manifest.json")
+    samp.add_argument(
+        "--seed", type=int, required=True, help="record it: the same seed and inputs give the same sheets"
+    )
+    samp.add_argument("--per-stratum", type=int, default=30, help="most strings per stratum and language (default 30)")
+    prec = bench_sub.add_parser(
+        "precision", help="precision per arm with Wilson intervals, Cohen's kappa and the park rule, from rater sheets"
+    )
+    prec.add_argument("key", type=Path, help="key.jsonl from `bench sample`")
+    prec.add_argument(
+        "--rating",
+        type=_named_path,
+        action="append",
+        required=True,
+        metavar="RATER=CSV",
+        help="a filled rater sheet (repeatable; one rater may give one sheet per language)",
+    )
+    prec.add_argument(
+        "--arm",
+        type=_named_path,
+        action="append",
+        default=[],
+        metavar="NAME=CSV",
+        help="another review CSV to score on the same rows, run without --with-checks (repeatable)",
+    )
+    prec.add_argument("--format", choices=("text", "json"), default="text", help="output format")
+
+
+def _named_path(text: str) -> tuple[str, Path]:
+    name, sep, path = text.partition("=")
+    if not (sep and name and path):
+        msg = f"expected NAME=PATH, not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return name, Path(path)
 
 
 def _modes(text: str) -> tuple[str, ...]:
@@ -339,7 +405,7 @@ def _review_model(args: argparse.Namespace) -> int:
     client = _client(args)
     if args.log is not None:
         client.load_answers()
-    prompt = model_mod.load_prompt("review")
+    prompt = model_mod.load_prompt(args.prompt)
     det = {t.locale: check_catalogs(source, t, read_only) if args.with_checks else [] for t in targets}
     seen = {f.id for found in det.values() for f in found}
     entries = [
@@ -492,6 +558,27 @@ def _bench(args: argparse.Namespace) -> int:
         if failed:
             print(f"error: {message}; rerun to retry them", file=sys.stderr)
             return 3
+        return 0
+    if args.bench_command == "sample":
+        bench_mod.warn_if_not_ignored(args.out)
+        manifest = precision_mod.sample(
+            load_catalog(args.source),
+            [load_catalog(t) for t in args.targets],
+            dict(args.review),
+            dict(args.failed),
+            args.out,
+            seed=args.seed,
+            per_stratum=args.per_stratum,
+        )
+        print(json.dumps(_envelope(out=args.out.as_posix(), **manifest), indent=2))
+        return 0
+    if args.bench_command == "precision":
+        ratings: dict[str, list[dict[str, str]]] = {}
+        for rater, path in args.rating:
+            ratings.setdefault(rater, []).extend(precision_mod.read_sheet(path))
+        arms = {name: precision_mod.read_flags(path) for name, path in args.arm}
+        result = precision_mod.score(precision_mod.read_key(args.key), ratings, arms)
+        print(json.dumps(_envelope(**result), indent=2) if args.format == "json" else precision_mod.table(result))
         return 0
     if not args.runs and not args.qe:
         _parser().error("bench score: give at least one run directory or --qe")

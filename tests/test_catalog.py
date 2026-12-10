@@ -237,3 +237,43 @@ def test_insert_classifies_indented_comments(tmp_path: Path):
     assert path.read_text(encoding="utf-8").endswith(
         '\n\n #. extracted note\n  #: src/App.tsx:3\nmsgid "k"\nmsgstr "Ka"\n'
     )
+
+
+def test_write_through_a_symlink_keeps_the_link(tmp_path: Path):
+    target = _po(tmp_path, 'msgid "a"\nmsgstr "A"\n')
+    link = tmp_path / "link.po"
+    link.symlink_to(target)
+    write_texts(load_catalog(link), {"a": "B"})
+    assert link.is_symlink()
+    assert load_catalog(target).entries["a"].text == "B"
+
+
+def test_json_with_a_bom_loads_and_keeps_it(tmp_path: Path):
+    path = tmp_path / "nl.json"
+    path.write_bytes(codecs.BOM_UTF8 + b'{"a": "A"}')
+    catalog = load_catalog(path)
+    assert catalog.entries["a"].text == "A"
+    assert catalog.raw.startswith(codecs.BOM_UTF8)
+
+
+@pytest.mark.parametrize(
+    ("body", "line"),
+    [
+        ('msgid "a"\nmsgstr "A"\n\nmsgid "a"\nmsgstr "B"\n', 8),
+        ('msgctxt "x"\nmsgid "a"\nmsgstr "A"\n\nmsgctxt "x"\nmsgid "a"\nmsgstr "B"\n', 10),
+        ('msgid "a"\nmsgstr "A"\n\nmsgctxt "x"\nmsgid "a"\nmsgstr "B"\n', 9),
+    ],
+    ids=["same-context", "same-msgctxt", "other-context"],
+)
+def test_duplicate_msgid_is_recorded_not_dropped(tmp_path: Path, body: str, line: int):
+    catalog = load_catalog(_po(tmp_path, body))
+    assert catalog.entries["a"].text == "A"  # the first, as Babel and msgunfmt keep it
+    assert catalog.duplicates == {"a": (line,)}
+
+
+def test_duplicate_json_key_is_recorded(tmp_path: Path):
+    path = tmp_path / "nl.json"
+    path.write_text('{"a": "A", "a": "B"}', encoding="utf-8")
+    catalog = load_catalog(path)
+    assert catalog.entries["a"].text == "B"  # the last, as JSON.parse keeps it
+    assert catalog.duplicates == {"a": (0,)}

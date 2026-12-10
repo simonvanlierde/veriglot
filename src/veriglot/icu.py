@@ -53,6 +53,9 @@ class Shape:
     """Names used as a plain or formatted argument, such as ``{name}`` or ``{n, number}``."""
     complex: dict[str, Arg]
     """Branching arguments by name, from the first occurrence."""
+    args: tuple[tuple[tuple[str, ...], Arg], ...]
+    """Every branching argument with its place: the enclosing argument names and branch keys,
+    then its own name (``("g", "a", "n")`` for ``{n, plural}`` in branch ``a`` of ``{g, select}``)."""
     tags: tuple[str, ...]
     """Tag tokens in unquoted literal text outside any branch, sorted, with repeats."""
     text: str
@@ -66,6 +69,9 @@ class _Parser:
     names: set[str] = field(default_factory=set)
     simple: set[str] = field(default_factory=set)
     complex: dict[str, Arg] = field(default_factory=dict)
+    args: list[tuple[tuple[str, ...], Arg]] = field(default_factory=list)
+    path: tuple[str, ...] = ()
+    """The enclosing argument names and branch keys of the branch being parsed."""
     text: list[str] = field(default_factory=list)
     unquoted: list[str] = field(default_factory=list)
     """Unquoted literal runs of the branch being parsed (or the top level)."""
@@ -201,12 +207,16 @@ class _Parser:
                 raise self.fail(f"duplicate branch key {key!r}")
             self.skip_ws()
             self.expect("{", f"'{{' after branch key {key!r}")
+            outer, self.path = self.path, (*self.path, name, key)
             branches[key] = self.branch(in_plural=kind != "select")
+            self.path = outer
         if not branches:
             raise self.fail(f"{kind} argument {name!r} has no branches")
         if "other" not in branches:
             raise self.fail(f"{kind} argument {name!r} has no 'other' branch")
-        self.complex.setdefault(name, Arg(kind, offset, branches))
+        arg = Arg(kind, offset, branches)
+        self.complex.setdefault(name, arg)
+        self.args.append(((*self.path, name), arg))
 
     def branch(self, *, in_plural: bool) -> Branch:
         """Parse one branch message and its closing brace, recording it on its own.
@@ -256,6 +266,7 @@ def parse(message: str) -> Shape:
         names=frozenset(p.names),
         simple=frozenset(p.simple),
         complex=p.complex,
+        args=tuple(p.args),
         tags=_tags(p.unquoted),
         text="".join(p.text),
     )

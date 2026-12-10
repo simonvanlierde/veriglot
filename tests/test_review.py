@@ -198,3 +198,44 @@ def test_whitespace_proposal_only_when_it_passes_the_checks():
     assert f.proposed == "{name} "
     (f,) = [f for f in check_entry("nl", "k", "{name} ", "{naam}") if f.kind is Kind.WHITESPACE]
     assert f.proposed is None
+
+
+PLURAL = "{n, plural, one {# {name}} other {# {name}}}"
+SELECT_OF_PLURALS = f"{{g, select, a {{{PLURAL}}} other {{{PLURAL}}}}}"
+
+
+@pytest.mark.parametrize("branch", ["a", "other"])
+def test_every_nested_plural_is_compared(branch: str):
+    kept = PLURAL
+    dropped = "{n, plural, one {#} other {# {name}}}"
+    inner = {"a": kept, "other": kept} | {branch: dropped}
+    target = f"{{g, select, a {{{inner['a']}}} other {{{inner['other']}}}}}"
+    (f,) = check_entry("nl", "k", SELECT_OF_PLURALS, target)
+    assert (f.kind, f.severity) == (Kind.PLACEHOLDER, Severity.WARNING)
+    assert f"{{n}} (in {{g}} {branch!r}) branch 'one' lacks {{name}}" in f.message
+
+
+def test_repeated_select_is_compared_each_time():
+    source = "{g, select, a {A} other {O}} {g, select, a {A {x}} other {O {x}}}"
+    target = "{g, select, a {A} other {O}} {g, select, a {A} other {O {x}}}"
+    assert kinds("nl", source, target) == {(Kind.PLACEHOLDER, Severity.WARNING)}
+
+
+def test_nested_plurals_in_order_with_select_branches_reordered():
+    target = f"{{g, select, other {{{PLURAL}}} a {{{PLURAL}}}}}"
+    assert kinds("nl", SELECT_OF_PLURALS, target) == set()
+
+
+def test_duplicate_msgid_is_an_error_finding(tmp_path: Path):
+    path = tmp_path / "messages.po"
+    path.write_text(
+        'msgid ""\nmsgstr ""\n"Language: nl\\n"\n\n'
+        'msgid "cancel"\nmsgstr "Annuleren"\n\nmsgid "cancel"\nmsgstr "Afbreken"\n',
+        encoding="utf-8",
+    )
+    source = replace(load_catalog(SOURCE), entries={"cancel": load_catalog(SOURCE).entries["cancel"]})
+    (f,) = check_catalogs(source, load_catalog(path))
+    assert (f.id, f.kind, f.severity) == ("nl:cancel:duplicate", Kind.DUPLICATE, Severity.ERROR)
+    assert f.context.endswith("messages.po:5")
+    assert "messages.po:8 are ignored" in f.message
+    assert f.target == "Annuleren"

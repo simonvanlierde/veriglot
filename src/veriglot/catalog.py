@@ -7,7 +7,8 @@ import os
 import re
 import shutil
 import tempfile
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -48,6 +49,11 @@ class Catalog:
     entries: dict[str, Entry]
     raw: bytes
     """The file as read, byte order mark included, so a write can check nothing changed since."""
+    duplicates: dict[str, tuple[int, ...]] = field(default_factory=dict)
+    """Keys defined more than once, with the lines of the definitions ``entries`` left out (0 for JSON).
+
+    A ``.po`` entry keeps its first definition, as Babel does; a JSON key its last, as ``JSON.parse`` does.
+    """
 
 
 def is_read_only(key: str, patterns: tuple[str, ...]) -> bool:
@@ -83,6 +89,12 @@ def load_catalog(path: Path) -> Catalog:
         msg = f"{path}:{exc.lineno + 1}: {str(exc).rpartition(' on ')[0]}: {exc.line!r}"
         raise ValueError(msg) from exc
     entries: dict[str, Entry] = {}
+    duplicates: dict[str, list[int]] = {}
+    # Babel merges a msgid repeated in the same context into one message, so count the msgid lines.
+    lines = _lines(text)
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("msgid ") and (key := _string(lines[i : _block_end(lines, i)])):
+            duplicates.setdefault(key, []).append(i + 1)
     for message in messages:
         if not message.id:
             continue  # the header
@@ -90,15 +102,14 @@ def load_catalog(path: Path) -> Catalog:
             msg = f"{path}:{message.lineno}: gettext plural entries are not supported; use ICU plurals"
             raise ValueError(msg)  # noqa: TRY004 - bad file content, not a caller's type error
         if message.id in entries:
-            # NOTE: keys are msgids; Lingui catalogs never reuse one under another msgctxt.
-            msg = f"{path}:{message.lineno}: duplicate msgid {message.id!r}"
-            raise ValueError(msg)
+            continue  # keys are msgids, so one reused under another msgctxt is a duplicate too
         notes = [f"msgctxt: {message.context}"] if message.context else []
         notes += [*message.auto_comments, *message.user_comments]
         entries[message.id] = Entry(
             message.id, str(message.string), "; ".join(notes), message.lineno or 0, fuzzy=message.fuzzy
         )
-    return Catalog(path, locale, entries, raw)
+    repeated = {k: tuple(ns[1:]) for k, ns in duplicates.items() if len(ns) > 1 and k in entries}
+    return Catalog(path, locale, entries, raw, repeated)
 
 
 def _check_strings(path: Path, text: str) -> None:
@@ -148,11 +159,18 @@ def _clear_fuzzy(lines: list[str], msgid: int) -> None:
 
 
 def _load_json(path: Path, raw: bytes) -> Catalog:
-    data = json.loads(raw.decode("utf-8"))
+    duplicates: dict[str, tuple[int, ...]] = {}
+
+    def pairs(items: list[tuple[str, object]]) -> dict[str, object]:
+        counts = Counter(k for k, _ in items)
+        duplicates.update({k: (0,) * (n - 1) for k, n in counts.items() if n > 1})
+        return dict(items)
+
+    data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=pairs)
     if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
         msg = f"{path}: expected a flat JSON object of strings"
         raise ValueError(msg)
-    return Catalog(path, path.stem, {k: Entry(k, v, "", 0) for k, v in data.items()}, raw)
+    return Catalog(path, path.stem, {k: Entry(k, v, "", 0) for k, v in data.items()}, raw, duplicates)
 
 
 def _source_head(source: Catalog | None, key: str, lines: list[str] | None) -> list[str]:
@@ -194,7 +212,7 @@ def write_texts(catalog: Catalog, texts: dict[str, str], *, source: Catalog | No
     ``fuzzy`` flag on that entry is dropped: the text has been reviewed. A key the catalog
     lacks is appended as a new entry with the extracted comments, references, flags (without
     ``fuzzy``), ``msgctxt`` and ``msgid`` of its ``source`` entry, in the file's line ending.
-    The file is replaced atomically.
+    The file is replaced atomically; a symlink stays a link and its target is replaced.
 
     Raises:
         CatalogChangedError: the file changed since ``catalog`` was read.
@@ -212,8 +230,8 @@ def write_texts(catalog: Catalog, texts: dict[str, str], *, source: Catalog | No
         line = catalog.entries[key].line
         i = line - 1
         end = _block_end(lines, i) if 0 <= i < len(lines) else i
-        # msgids are unique in a loaded catalog (load_catalog refuses duplicates), so the msgid
-        # alone identifies the block, msgctxt or not.
+        # A loaded catalog keys each msgid's first definition by its line, so the msgid alone
+        # identifies the block, msgctxt or not.
         if not (0 <= i < len(lines) and lines[i].lstrip().startswith("msgid ") and _string(lines[i:end]) == key):
             msg = f"{catalog.path}:{line}: expected msgid {key!r} here; check the catalog again before applying"
             raise ValueError(msg)
@@ -236,12 +254,13 @@ def write_texts(catalog: Catalog, texts: dict[str, str], *, source: Catalog | No
     if catalog.path.read_bytes() != catalog.raw:
         msg = f"{catalog.path} changed since it was read; check it again before applying"
         raise CatalogChangedError(msg)
-    fd, tmp = tempfile.mkstemp(dir=catalog.path.parent, prefix=f".{catalog.path.name}.", suffix=".tmp")
+    real = catalog.path.resolve()  # replace a symlink's target, not the link
+    fd, tmp = tempfile.mkstemp(dir=real.parent, prefix=f".{real.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(bom + "".join(lines).encode("utf-8"))
-        shutil.copymode(catalog.path, tmp)
-        Path(tmp).replace(catalog.path)
+        shutil.copymode(real, tmp)
+        Path(tmp).replace(real)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

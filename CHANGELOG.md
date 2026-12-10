@@ -25,6 +25,10 @@ All notable changes are recorded here, following [Keep a Changelog](https://keep
 
 ### Fixed
 
+- `veriglot apply` writes through a symlinked catalog to its target and keeps the link, instead of replacing the link with a regular file.
+- A flat JSON catalog with a UTF-8 byte order mark is read instead of failing with `Unexpected UTF-8 BOM`.
+- A key defined twice in a catalog (a `.po` msgid in the same or another context, or a JSON key) is a `duplicate` error finding instead of being dropped silently (same context) or stopping the check (other context); `apply` rejects rows for that key as `duplicate`.
+- Every plural and select nested in a branch, and every repeat of a branching argument, is compared with the source argument at the same place; only the first occurrence of each name was compared before.
 - The JSON printed when a command fails keeps the success shape (`findings: []` for `check` and `review-model`), and Ctrl-C with `--format json` or `jsonl` prints the object too.
 - `veriglot apply` rejects a later row of a model kind on an entry an earlier row changed as stale, instead of skipping it as resolved.
 - Model calls retry with a doubled `max_tokens` after a length stop, treat `http.client` errors as recorded failures, ignore proxy variables and redirects for loopback servers, and JSON-encode catalog text in the prompts; `--extra-body` must be a JSON object.

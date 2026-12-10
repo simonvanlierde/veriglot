@@ -10,6 +10,7 @@ from veriglot.bench import read_jsonl
 from veriglot.catalog import load_catalog
 from veriglot.cli import main
 from veriglot.csvio import write_findings
+from veriglot.model import load_prompt
 from veriglot.review import Finding, Kind, Severity, check_catalogs
 
 if TYPE_CHECKING:
@@ -247,3 +248,10 @@ def test_unrated_rows_are_counted_not_scored(run: dict[str, Path], tmp_path: Pat
     assert result["unrated"] == len(key)
     assert result["locales"]["nl"]["arms"]["a"]["n"] == 0
     assert result["locales"]["nl"]["arms"]["a"]["park"] == "n/a"
+
+
+def test_gemba_prompt_renders_with_the_review_fields():
+    fields = dict.fromkeys(("language", "locale", "key", "context", "style", "glossary", "source", "target"), "x")
+    text = load_prompt("gemba-mqm").render(**fields)
+    assert "$" not in text
+    assert "critical, major, and minor" in text

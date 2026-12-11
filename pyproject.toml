@@ -27,6 +27,7 @@ dev = [
   "jupyterlab>=4.6.4",
   "hypothesis>=6",
   "jsonschema>=4.26.0",
+  "icu-messageformat-parser>=0.2.0",
 ]
 
 # Research projects are packaged too, so notebooks can `import veriglot`

@@ -386,6 +386,24 @@ def test_runs_with_the_same_directory_name_get_distinct_columns(tmp_path: Path, 
     assert len(set(labels)) == 2
 
 
+def test_cli_bench_run_with_some_answers_failed_exits_four(
+    tmp_path: Path, catalogs: Cats, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    items = _make(tmp_path, catalogs)
+    replies = [{"data": [{"id": "m"}]}, {"version": "1"}, judge_reply(correct=True)]
+
+    def http(_url: str, _body: dict | None, _timeout: float) -> dict:
+        if replies:
+            return replies.pop(0)
+        return {"choices": [{"finish_reason": "length", "message": {"content": "{"}}], "usage": {}}
+
+    monkeypatch.setattr(model_mod, "_http", http)
+    argv = ["bench", "run", str(items), "--out", str(tmp_path / "run"), "--base-url", BASE, "--model", "m"]
+    assert main([*argv, "--modes", "judge", "--concurrency", "1"]) == 4
+    data = json.loads(capsys.readouterr().out)
+    assert data["failed"] == {"judge": data["n_items"] - 1}
+
+
 def test_cli_bench_run_exits_nonzero_when_an_answer_failed(
     tmp_path: Path, catalogs: Cats, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):

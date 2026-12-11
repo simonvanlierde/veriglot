@@ -41,6 +41,7 @@
             "whitespace",
             "tag",
             "fuzzy",
+            "duplicate",
             "meaning",
             "omission",
             "addition",

@@ -246,6 +246,14 @@ still overlaps its neighbour, and the same caveats hold with more force: the thr
 by native speakers, and each model ran once. Read this as "one global threshold is miscalibrated across
 languages", not as a recall estimate. The per-language threshold does not change the park criterion below.
 
+A split-half check shrinks the gain to about half. Over 1,000 seeded splits, each language's controls were split
+25/25, both rules were tuned on one half and both were scored on the other half and on all planted errors, which no
+rule is tuned on. Tuned at 7%, the per-language thresholds flag 7.6 of the 75 held-out controls on average against
+5.8 for the global threshold, since a threshold set on 25 strings lands less precisely. Compared at the same
+held-out flag count across tuning rates from 4% to 16%, the per-language thresholds catch about 6 to 10 more of
+the 267 planted errors, against 19 in-sample. The global threshold stays the default rule, including for M5.
+The per-language threshold is an option until a held-out set of controls confirms the gain.
+
 ### Not measured: error spans
 
 MetricX-24 returns one score per string, and `scores.jsonl` holds only that score, so there are no stored token or

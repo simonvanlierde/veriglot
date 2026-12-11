@@ -159,7 +159,8 @@ into the same `--out` (and for one whose line a stopped run cut off) (and refuse
 value is a usage error (exit 2). `bench score --format json` prints the cells of each run and mode
 (`k`, `n`, `failed`, `kind_match`, `rate`, `interval`) instead of the Markdown table. A MetricX-24
 quality-estimation baseline comes from `uv run scripts/metricx_qe.py` (it needs a GPU and a checkout of
-google-research/metricx; see its docstring) and is tabulated with `bench score ITEMS --qe DIR`.
+google-research/metricx; see its docstring) and is tabulated with `bench score ITEMS --qe DIR`, with one
+threshold for all languages and one per language at the same flag rate on the controls.
 Call logs end in `.log.jsonl` and are git-ignored; each starts with the canary line.
 
 ## Development

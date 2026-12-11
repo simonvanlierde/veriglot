@@ -3,6 +3,7 @@
 import argparse
 import io
 import json
+import math
 import os
 import signal
 import sys
@@ -511,11 +512,19 @@ def _score(args: argparse.Namespace) -> int:
             for (name, mode), cells in bench_mod.score_columns(items, runs, items_sha).items()
         ]
         if scores is not None:
-            thresholds = [bench_mod.qe_threshold(items, scores, r) for r in rates]
-            payload["qe"] = [
-                {"rate": r, "threshold": t, "cells": _cells(bench_mod.qe_cells(items, scores, t), args.locale)}
-                for r, t in zip(rates, thresholds, strict=True)
-            ]
+            payload["qe"] = []
+            for r in rates:
+                t = bench_mod.qe_threshold(items, scores, r)
+                per = bench_mod.qe_locale_thresholds(items, scores, r)
+                payload["qe"].append({
+                    "rate": r,
+                    "threshold": t,
+                    "cells": _cells(bench_mod.qe_cells(items, scores, t), args.locale),
+                    "locale_thresholds": per,
+                    "locale_cells": _cells(bench_mod.qe_cells(items, scores, per), args.locale),
+                })
+            auc = bench_mod.qe_auc(items, scores, args.locale)
+            payload["qe_auc"] = None if math.isnan(auc) else auc
         print(json.dumps(_envelope(**payload), indent=2))
         return 0
     if runs:

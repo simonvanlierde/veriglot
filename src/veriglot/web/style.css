@@ -28,8 +28,9 @@ header p { margin: 0; color: var(--muted); }
 button, .file, select, input[type="search"], textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; }
 button, .file { cursor: pointer; }
 button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-button:disabled { opacity: .6; cursor: not-allowed; }
-#save { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+button:disabled, button[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+#save-why { font-size: .9rem; }
+#save:not([aria-disabled="true"]) { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 /* CSV round trips are occasional: quieter than Save and Preview. */
 .csv { display: flex; gap: 4px; padding-left: 8px; border-left: 1px solid var(--line); }
 .csv button, .csv .file { border-color: transparent; background: none; color: var(--accent); text-decoration: underline; padding-inline: 6px; }
@@ -40,15 +41,18 @@ main { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.
 @media (max-width: 800px) { main { grid-template-columns: 1fr; grid-template-areas: "list" "detail" "results"; } .detail-pane { position: static; } #list { max-height: 40vh; } .csv { border-left: 0; padding-left: 0; margin-left: -6px; } }
 @media (pointer: coarse) { button, .file, select, input[type="search"] { min-height: 44px; } }
 #filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#filters button { align-self: end; }
 #filters label { display: flex; flex-direction: column; font-size: .9rem; color: var(--muted); }
 ul { list-style: none; margin: 0; padding: 0; }
 #list { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
-#list button { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
-#list:empty { display: none; }
+#list button { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+#list .none { padding: 8px 10px; }
 /* Inside the button: #list scrolls, so an outer ring is clipped. */
 #list button:focus-visible { outline-offset: -3px; }
 #list button[aria-current="true"] { background: var(--panel); box-shadow: inset 4px 0 0 var(--accent); }
 #list .key { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.origin { font-size: .85rem; color: var(--muted); }
+.origin.model { color: var(--accent); font-weight: 600; }
 .sev-error { color: var(--bad); } .sev-warning { color: var(--warn); } .sev-info { color: var(--muted); }
 .badge { font-size: .85rem; font-weight: 600; }
 .badge.accept, .badge.applied { color: var(--ok); } .badge.reject, .badge.rejected { color: var(--bad); } .badge.edit { color: var(--accent); }

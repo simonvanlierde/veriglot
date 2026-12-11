@@ -13,8 +13,9 @@
   <h1>Veriglot review</h1>
   <p id="counter" role="status"></p>
   <div class="actions">
-    <button type="button" id="save">Save decisions</button>
-    <button type="button" id="preview">Preview</button>
+    <button type="button" id="save" aria-describedby="save-why">Save decisions</button>
+    <button type="button" id="preview" aria-describedby="save-why">Preview</button>
+    <p id="save-why" hidden>Nothing to save yet: decide on a finding first.</p>
     <div class="csv" role="group" aria-label="CSV">
       <button type="button" id="export">Export CSV</button>
       <label class="file">Import CSV <input type="file" id="import" accept=".csv,text/csv"></label>
@@ -29,7 +30,9 @@
       <label>Locale <select id="f-locale"><option value="">All</option></select></label>
       <label>Kind <select id="f-kind"><option value="">All</option></select></label>
       <label>Severity <select id="f-severity"><option value="">All</option></select></label>
+      <label>Found by <select id="f-origin"><option value="">All</option></select></label>
       <label>Search <input type="search" id="f-text" autocomplete="off"></label>
+      <button type="reset">Reset filters</button>
     </form>
     <p id="shown" role="status"></p>
     <ul id="list" aria-label="Findings"></ul>
@@ -39,6 +42,7 @@
     <div id="detail-body"><p>No finding selected.</p></div>
     <details class="hint">
       <summary>Keys and markers</summary>
+      <p>Findings come from the checks, or from a model review when you import a <code>review-model</code> CSV.</p>
       <p>Keys: j or Down for the next finding, k or Up for the previous, a accept, r reject, e edit, c clear.</p>
       <p>Spaces at the start or end of a text show as &middot;, line breaks as &crarr;, tabs as &rarr;.</p>
     </details>

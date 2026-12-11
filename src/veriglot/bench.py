@@ -681,7 +681,8 @@ def qe_locale_thresholds(items: list[Item], scores: dict[str, float], rate: floa
 
     Each language gets its share of the ``int(rate * controls)`` flags by largest remainder, so the
     overall flag rate on controls matches the global rule and only where the flags fall changes.
-    In-sample, like :func:`qe_threshold`.
+    In-sample, like :func:`qe_threshold`. A language without controls gets no threshold. A language
+    whose share is all of its controls gets ``-inf``, so every string in it is flagged.
     """
     controls: dict[str, list[float]] = {}
     for i in items:
@@ -693,7 +694,7 @@ def qe_locale_thresholds(items: list[Item], scores: dict[str, float], rate: floa
     # Ties in the remainder go to the language that sorts first, so the result is stable.
     for loc in sorted(quota, key=lambda loc: (take[loc] - quota[loc], loc))[:spare]:
         take[loc] += 1
-    return {loc: sorted(s, reverse=True)[take[loc]] for loc, s in sorted(controls.items())}
+    return {loc: [*sorted(s, reverse=True), -math.inf][take[loc]] for loc, s in sorted(controls.items())}
 
 
 def qe_auc(items: list[Item], scores: dict[str, float], locale: str = "all") -> float:
@@ -714,11 +715,12 @@ def qe_cells(
 ) -> dict[tuple[str, str], Cell]:
     """Cells keyed by ``(kind, locale)``: items whose score exceeds ``threshold`` are flagged.
 
-    ``threshold`` is one number, or one per language from :func:`qe_locale_thresholds`.
+    ``threshold`` is one number, or one per language from :func:`qe_locale_thresholds`; a language
+    missing from it (one with no controls to set a threshold on) is never flagged.
     """
     counts: dict[tuple[str, str], list[int]] = {}
     for item in items:
-        t = threshold[item.locale] if isinstance(threshold, dict) else threshold
+        t = threshold.get(item.locale, math.inf) if isinstance(threshold, dict) else threshold
         for loc in (item.locale, "all"):
             c = counts.setdefault((item.kind, loc), [0, 0])
             c[1] += 1

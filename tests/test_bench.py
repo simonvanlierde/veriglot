@@ -502,6 +502,28 @@ def test_qe_locale_thresholds_give_the_remainder_to_the_largest_fractions():
     assert per == {"de": 16.0, "nl": 7.0}  # de gets 3, nl 2
 
 
+def test_qe_locale_thresholds_break_remainder_ties_by_language():
+    items, scores = _two_locale_items()
+    per = bench.qe_locale_thresholds(items, scores, 0.25)  # 5 of 20: quotas 2.5 and 2.5
+    assert per == {"de": 16.0, "nl": 7.0}  # the tie goes to de, which sorts first
+
+
+@pytest.mark.parametrize(
+    ("drop", "rate", "flagged"),
+    [
+        ("nl", 0.2, {"de": 3, "nl": 0}),  # nl has planted items but no controls: no threshold, no flags
+        ("", 0.95, {"de": 11, "nl": 10}),  # de's share rounds up to all 10 controls: flag every de string
+    ],
+)
+def test_qe_locale_thresholds_edge_languages(drop: str, rate: float, flagged: dict[str, int]):
+    items, scores = _two_locale_items()
+    items = [i for i in items if not (i.locale == drop and i.kind == "clean")]
+    cells = bench.qe_cells(items, scores, bench.qe_locale_thresholds(items, scores, rate))
+    assert {
+        loc: sum(cells[kind, loc].k for kind in ("clean", "omission") if (kind, loc) in cells) for loc in flagged
+    } == flagged
+
+
 def test_qe_auc_is_the_chance_a_planted_string_outscores_a_control():
     items, scores = _two_locale_items()
     assert bench.qe_auc(items, scores, "nl") == 1.0

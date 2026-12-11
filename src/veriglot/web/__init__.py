@@ -122,7 +122,7 @@ def make_server(
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server: ReviewServer  # ty: ignore[invalid-mutable-override]
+    server: ReviewServer  # ty: ignore[incompatible-mutable-override]
     protocol_version = "HTTP/1.1"
     timeout = 10  # seconds a client may stall on a read
 

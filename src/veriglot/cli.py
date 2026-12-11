@@ -178,12 +178,23 @@ def _bench_parser(sub: argparse._SubParsersAction) -> None:
     score.add_argument("--qe", type=Path, metavar="DIR", help="MetricX scores directory (scripts/metricx_qe.py output)")
     score.add_argument(
         "--qe-rate",
-        type=float,
+        type=_rate,
         action="append",
         metavar="RATE",
         help="share of controls the QE threshold flags, on the controls themselves (repeatable; default 0.07 and 0.10)",
     )
     score.add_argument("--format", choices=("text", "json"), default="text", help="output format")
+
+
+def _rate(text: str) -> float:
+    try:
+        rate = float(text)
+    except ValueError:
+        rate = -1.0
+    if not 0 < rate < 1:
+        msg = f"expected a share between 0 and 1 (exclusive), not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return rate
 
 
 def _modes(text: str) -> tuple[str, ...]:

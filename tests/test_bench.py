@@ -422,6 +422,16 @@ def test_cli_bench_score_without_runs_or_qe_is_a_usage_error(tmp_path: Path):
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize("rate", ["0", "1", "1.5", "-0.1", "nan", "seven"])
+def test_cli_bench_score_qe_rate_out_of_range_is_a_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], rate: str
+):
+    with pytest.raises(SystemExit) as exc:
+        main(["bench", "score", str(tmp_path / "i.jsonl"), "--qe", str(tmp_path), "--qe-rate", rate])
+    assert exc.value.code == 2
+    assert "--qe-rate: expected a share between 0 and 1" in capsys.readouterr().err
+
+
 def test_cli_bench_score_json(tmp_path: Path, catalogs: Cats, capsys: pytest.CaptureFixture[str]):
     items = _make(tmp_path, catalogs)
 

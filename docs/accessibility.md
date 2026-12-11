@@ -33,7 +33,7 @@ statement covers that page. The command line has no graphical interface.
   row keeps a visible focus ring, and that Tab runs from the search field to Reset filters
   to the list.
 - `scripts/browser-check.sh` runs both. The `review page` workflow runs it on every pull
-  request that changes the package or the script.
+  request that changes the package, the script, the fixtures or the dependencies.
 
 ## Known limits
 

@@ -162,6 +162,10 @@ quality-estimation baseline comes from `uv run scripts/metricx_qe.py` (it needs 
 google-research/metricx; see its docstring) and is tabulated with `bench score ITEMS --qe DIR`.
 Call logs end in `.log.jsonl` and are git-ignored; each starts with the canary line.
 
+`bench sample` draws blind rater sheets from a real review run and `bench precision` scores the
+filled sheets (precision per arm with Wilson intervals, Cohen's kappa, the park rule); see
+[docs/m5-precision.md](docs/m5-precision.md).
+
 ## Development
 
 Install uv and just, then run:

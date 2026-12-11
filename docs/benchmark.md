@@ -226,6 +226,11 @@ the models review were never checked by native speakers. The second part, "no QE
 recovers 0% to 78% of the kinds, far below Qwen's review (which flags 5%), though its threshold is in-sample (see above) and it was not
 built for these rule-based kinds. Both parts must hold to park, and only the second does.
 
+## Precision on real errors
+
+Precision on the models' flags in real translations, rated by native speakers, is M5:
+[m5-precision.md](m5-precision.md).
+
 ## What a native reviewer should check
 
 - `data/bench/handwritten.jsonl` holds the 72 hand-written items (24 per language: 8 sense, 8 terminology, 8 register),

@@ -501,7 +501,7 @@ def run(
 # --- scoring --------------------------------------------------------------------------------------
 
 
-def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+def wilson(k: float, n: float, z: float = 1.96) -> tuple[float, float]:
     """Wilson score interval for ``k`` successes in ``n`` trials (95% by default)."""
     if n == 0:
         return (math.nan, math.nan)

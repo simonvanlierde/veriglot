@@ -742,6 +742,6 @@ def qe_table(items: list[Item], scores: dict[str, float], rates: list[float], lo
     for kind in (*KINDS, CONTROL):
         label = "flags on unperturbed strings" if kind == CONTROL else kind
         rows.append(f"| {label} | " + " | ".join(_fmt(c.get((kind, locale))) for c in cells) + " |")
-    locales = sorted({i.locale for i in items}) + ["all"]
+    locales = [*sorted({i.locale for i in items}), "all"]
     aucs = ", ".join(f"{loc} {qe_auc(items, scores, loc):.2f}" for loc in locales)
     return "\n".join(rows) + f"\n\nROC AUC, planted against unperturbed strings: {aucs}"

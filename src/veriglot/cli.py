@@ -516,13 +516,15 @@ def _score(args: argparse.Namespace) -> int:
             for r in rates:
                 t = bench_mod.qe_threshold(items, scores, r)
                 per = bench_mod.qe_locale_thresholds(items, scores, r)
-                payload["qe"].append({
-                    "rate": r,
-                    "threshold": t,
-                    "cells": _cells(bench_mod.qe_cells(items, scores, t), args.locale),
-                    "locale_thresholds": per,
-                    "locale_cells": _cells(bench_mod.qe_cells(items, scores, per), args.locale),
-                })
+                payload["qe"].append(
+                    {
+                        "rate": r,
+                        "threshold": t,
+                        "cells": _cells(bench_mod.qe_cells(items, scores, t), args.locale),
+                        "locale_thresholds": per,
+                        "locale_cells": _cells(bench_mod.qe_cells(items, scores, per), args.locale),
+                    }
+                )
             auc = bench_mod.qe_auc(items, scores, args.locale)
             payload["qe_auc"] = None if math.isnan(auc) else auc
         print(json.dumps(_envelope(**payload), indent=2))

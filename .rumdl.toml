@@ -3,4 +3,5 @@
   disable = ["MD013"]
   flavor  = "gfm"
   # Prompt files are model input, not documents: no title heading.
-  exclude = ["src/veriglot/prompts/*.md"]
+  # API Extractor writes <package>.api.md with a level-2 first heading; the file is generated.
+  exclude = ["src/veriglot/prompts/*.md", "*.api.md"]

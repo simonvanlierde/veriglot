@@ -8,7 +8,7 @@ import? 'just/python.just'
 default:
     @just --list
 
-# The stack checks CI runs. `just hooks` runs the git hooks, which CI also runs.
+# Run local stack checks. GitHub Actions also runs jobs that are not part of this recipe.
 check:
     @just py-check
     @if just --show local-check >/dev/null 2>&1; then just local-check; fi
@@ -18,9 +18,10 @@ fmt:
     @just py-fmt
 
 # The checks workflow skips the hooks in its SKIP list, which the stack workflows run
-# instead. Here they all run, so this can fail where the checks workflow passes.
+# instead. Here those run too, so this can fail where the checks workflow passes. The
+# hooks marked `stages: [pre-push]` run before a push instead, and in the stack's check recipe.
 
-# Run every git hook over the whole repo, not just staged files.
+# Run commit-stage hooks over the whole repo. Some hooks rewrite files.
 hooks:
     prek run -a
 
@@ -36,10 +37,11 @@ citation:
 release version:
     #!/usr/bin/env bash
     set -euo pipefail
-    version={{ version }}
+    version={{ quote(version) }}
     [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $version" >&2; exit 1; }
     tag=v$version
     repo=https://github.com/simonvanlierde/veriglot
+    [ "$(uv version --short --no-sync --directory .)" = "$version" ] || { echo "pyproject.toml is not at $version" >&2; exit 1; }
     # citesync fails while the manifests and citation files disagree. Run it before any file changes.
     prek run citesync --all-files
     git fetch --quiet origin main
@@ -48,6 +50,10 @@ release version:
     if git show origin/main:CHANGELOG.md | grep "^## \[$version\] - " >/dev/null; then
         .github/scripts/tag-release.sh "$version"
         echo "Archive it in Software Heritage: https://archive.softwareheritage.org/save/ (git, $repo). The README badge then links to the SWHID."
+        exit 0
+    fi
+    if grep "^## \[$version\] - " CHANGELOG.md >/dev/null; then
+        echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
         exit 0
     fi
     prev=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)
@@ -64,7 +70,13 @@ release version:
     cp "$tmp" CHANGELOG.md
     git add CHANGELOG.md
     git commit -s -m "chore: release $version" -- CHANGELOG.md
-    echo "Merge this commit to main, then run: just release $version"
+    echo "Review the release, run just review-stamp, merge both commits to main, then run: just release $version"
+
+# Record that the release review covered every file in HEAD. Run it after the last review pass is clean and merge it: the tag step refuses a main that changed since.
+review-stamp:
+    .github/scripts/review-stamp.sh >.github/release-review
+    git add .github/release-review
+    if git diff --cached --quiet -- .github/release-review; then echo "The release review stamp already matches HEAD: nothing to commit"; else git commit -s -m "chore: record the release review" -- .github/release-review; fi
 
 # Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass and one approval) and the v* tags. Turn on secret scanning with push protection, private vulnerability reporting, CodeQL default setup and Dependabot alerts. Create the `copier-update` environment, used from `main` only. Safe to rerun.
 repo-settings:
@@ -143,7 +155,7 @@ repo-settings:
     echo "Configured environment 'copier-update'. For template updates that change workflows, add the update App: https://github.com/simonvanlierde/project-templates/blob/main/docs/updates.md#the-update-app"
     echo "Zenodo: https://zenodo.org/account/settings/github/"
     if [ -f .github/first-release.md ]; then echo "First-release checklist: gh issue create --title 'First release' --body-file .github/first-release.md"; fi
-# Set the GitHub About box from your answers: description and a topic per stack. Adds topics, never removes yours. Safe to rerun.
+# Set the GitHub About description and topics from your answers. Keeps existing topics.
 repo-about:
     gh repo edit --description 'Review app translations with local models and deterministic checks' --add-topic python
 

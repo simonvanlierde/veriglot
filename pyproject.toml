@@ -40,9 +40,8 @@ build-backend = "uv_build"
 # the author's own packages.
 # Set here, not user-wide, so every machine writes the same uv.lock.
 [tool.uv]
+required-version = ">=0.13.9"
 exclude-newer = "1 week"
-# tornado 6.6.1 fixes GHSA-5cjw-f85j-cv6r; drop this once the 1-week window passes 2026-11-10
-exclude-newer-package = { tornado = "2026-11-10T00:00:00Z" }
 
 # uv_build derives the package dir from the normalized project.name, so pin it
 # for a module_name that differs.
@@ -73,6 +72,7 @@ ignore = [
 # annotations, or package __init__.py.
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "S105", "S106", "S107", "D1", "INP001", "PLR2004", "ANN201"]
+"scripts/**" = ["INP001", "T201"] # command-line scripts print and are no package
 "*.ipynb" = ["T201", "E402"] # notebooks print and import late
 "src/veriglot/icu.py" = ["EM101", "EM102", "TRY003"] # parse errors are raised as self.fail("what")
 "src/veriglot/cli.py" = ["T201"] # stdout is the CLI's output

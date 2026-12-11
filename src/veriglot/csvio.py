@@ -5,7 +5,7 @@ Text cells (``id``, ``key``, ``kind``, ``decision``, ``source``, ``target``, ``p
 those starting with ``=``, ``+``, ``-``, ``@``, a tab or a carriage return, get one leading ``'``.
 So do cells that start
 with apostrophes followed by one of those characters, which keeps the escape reversible:
-reading strips exactly that one ``'``. Sensebank's review CSV follows the same rule.
+reading strips exactly that one ``'``. Sensebank shares this contract; docs/decision-csv.md states it.
 """
 
 import csv

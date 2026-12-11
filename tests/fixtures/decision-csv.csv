@@ -1,0 +1,11 @@
+"id","locale","key","kind","severity","source","target","context","message","proposed","fingerprint","decision","edited","note"
+"nl:greeting:placeholder","nl","greeting","placeholder","error","Hello, {name}!","Hallo {naam}!","home, header","placeholder {name} is missing","Hallo, {name}!","0123456789abcdef","accept","",""
+"nl:quote:length","nl","quote","length","warning","Say ""hi""
+and go","Zeg ""hoi""
+en ga","","line 2, ""en ga""","","1111111111111111","edit","Zeg ""hallo"",
+en ga","two lines; CRLF kept"
+"nl:sum:formula","nl","sum","formula","warning","'=SUM(A1)","'=HYPERLINK(1)","'-","'@sum","'+1","2222222222222222","edit","'-x","'@note"
+"nl:apostrophe:formula","nl","apostrophe","formula","warning","'s-Hertogenbosch","''=x","'	x","'x","'''+x","3333333333333333","reject","'s-Hertogenbosch","'quoted"
+"ja:glass:label","ja","glass","label","error","glass","ガラス","Grüße, café","カラス is another word 🙂","ばす","4444444444444444","accept","  ruimte  ","é stays decomposed"
+"nl:empty:missing","","","","","","","","","","","","",""
+"'-nl:dash:x","nl","'=key","'+kind","info","x","y","","","","5555555555555555","'=accept","",""

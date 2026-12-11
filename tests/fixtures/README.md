@@ -12,3 +12,6 @@ project (CC BY 4.0; translators listed in credit-matrix's
 `stepContributors` removed, `removedKey` added, `cancel` left in English, a renamed
 placeholder, a plural without `other`, a select turned into a plural, the `<contrib>` tag
 dropped, a newline and a separator space dropped, and an unclosed brace.
+
+`decision-csv.csv` is the decision CSV fixture shared byte for byte with Sensebank; see
+[docs/decision-csv.md](../../docs/decision-csv.md).

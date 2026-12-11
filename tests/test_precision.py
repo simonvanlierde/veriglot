@@ -197,16 +197,17 @@ def test_score_end_to_end(run: dict[str, Path], tmp_path: Path, capsys: pytest.C
         pytest.approx(1 / 3),
         pytest.approx(2 / 3),
     )
-    assert a["park"] == "keep"
+    assert a["park"] is None  # per-language results carry no verdict
     b = nl["arms"]["b"]  # b flags k1, k2, k3: strict k1; lenient all three
     assert b["strict"]["precision"] == pytest.approx(1 / 3)
     assert nl["arms"]["checks"]["lenient"]["precision"] == 0.0
-    assert nl["arms"]["checks"]["park"] == "park"
+    assert out["locales"]["all"]["arms"]["checks"]["park"] is None  # not a model review
     # raters agree on 9 of 11 rows: r1 yes on k1, k2; r2 yes on k1, k3
     assert nl["kappa"]["r1 r2"] == pytest.approx(
         precision.cohen_kappa([True, True, False] + [False] * 8, [True, False, True] + [False] * 8), abs=1e-12
     )
     assert out["locales"]["all"]["arms"]["a"]["n"] == 3
+    assert out["locales"]["all"]["arms"]["a"]["park"] == "inconclusive"  # 3 rows: the interval spans 1/3
 
 
 def test_extra_arm_scored_on_the_same_rows(run: dict[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]):
@@ -265,7 +266,40 @@ def test_unrated_rows_are_counted_not_scored(run: dict[str, Path], tmp_path: Pat
     result = precision.score(key, {"r1": rows})
     assert result["unrated"] == len(key)
     assert result["locales"]["nl"]["arms"]["a"]["n"] == 0
-    assert result["locales"]["nl"]["arms"]["a"]["park"] == "n/a"
+    assert result["locales"]["all"]["arms"]["a"]["park"] == "n/a"
+
+
+@pytest.mark.parametrize(
+    ("real", "verdict"),
+    [(2, "park"), (30, "keep"), (13, "inconclusive")],
+)
+def test_park_verdict_follows_the_wilson_interval_around_one_third(real: int, verdict: str):
+    rows = [(1.0, True)] * real + [(1.0, False)] * (40 - real)
+    p, lo, hi, _ = precision.weighted(rows)
+    share = {"precision": p, "interval": [lo, hi]}
+    assert precision.park_rule(share, share) == verdict
+
+
+def test_extra_arm_without_flags_is_an_error(run: dict[str, Path], tmp_path: Path):
+    sample(run, tmp_path / "s", per=10)
+    key = read_jsonl(tmp_path / "s" / "key.jsonl")
+    rated = rate(tmp_path / "s" / "sheet-nl.csv", {"k1": "yes"})
+    with pytest.raises(ValueError, match="a"):
+        precision.score(key, {"r1": precision.read_sheet(rated)}, {"a": {}})
+
+
+def test_confirmed_strings_count_as_real_for_every_arm_that_flagged_them(
+    run: dict[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    sample(run, tmp_path / "s", per=10)
+    rated = rate(tmp_path / "s" / "sheet-nl.csv", {"k1": "yes"})
+    confirmed = tmp_path / "confirmed.txt"
+    confirmed.write_text("nl:k3\n", encoding="utf-8")  # only b flagged k3; raters said no
+    args = ["bench", "precision", str(tmp_path / "s" / "key.jsonl"), "--rating", f"r1={rated}", "--format", "json"]
+    assert main([*args, "--confirmed", str(confirmed)]) == 0
+    arms = json.loads(capsys.readouterr().out)["locales"]["nl"]["arms"]
+    assert arms["a"]["strict"]["precision"] == pytest.approx(1 / 3)  # k0, k1, k2: unchanged
+    assert arms["b"]["strict"]["precision"] == pytest.approx(2 / 3)  # k1, k2, k3: k3 now real
 
 
 def test_gemba_prompt_renders_with_the_review_fields():

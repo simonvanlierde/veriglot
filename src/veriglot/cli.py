@@ -240,6 +240,12 @@ def _bench_parser(sub: argparse._SubParsersAction) -> None:
         metavar="NAME=CSV",
         help="another review CSV to score on the same rows, run without --with-checks (repeatable)",
     )
+    prec.add_argument(
+        "--confirmed",
+        type=Path,
+        metavar="FILE",
+        help="strings known to be real errors, one locale:key per line; real for every arm that flagged them",
+    )
     prec.add_argument("--format", choices=("text", "json"), default="text", help="output format")
 
 
@@ -577,7 +583,8 @@ def _bench(args: argparse.Namespace) -> int:
         for rater, path in args.rating:
             ratings.setdefault(rater, []).extend(precision_mod.read_sheet(path))
         arms = {name: precision_mod.read_flags(path) for name, path in args.arm}
-        result = precision_mod.score(precision_mod.read_key(args.key), ratings, arms)
+        confirmed = precision_mod.read_confirmed(args.confirmed) if args.confirmed else set()
+        result = precision_mod.score(precision_mod.read_key(args.key), ratings, arms, confirmed)
         print(json.dumps(_envelope(**result), indent=2) if args.format == "json" else precision_mod.table(result))
         return 0
     if not args.runs and not args.qe:

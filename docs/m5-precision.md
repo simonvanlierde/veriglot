@@ -42,7 +42,13 @@ whole and each language gets 94 to 104 rows. Each sheet is shuffled and holds no
 `key.jsonl` maps rows back to strata, flags and weights and goes to nobody who rates.
 
 The `none` stratum is there to show what the models miss and to keep raters from learning that
-every row is suspect; it does not enter precision.
+every row is suspect; it does not enter precision. Its 30 strings are about 30 of the 98 rows a
+rater sees, which is enough for both jobs. As a miss rate, 30 strings give a 95% interval of
+at most plus or minus 17 points per language and 6 points pooled over the 240 strings of
+8 languages; that is enough to tell "models miss little" from "models miss a lot", the only use the
+figure has. As a decoy, it is not the only one: many flagged strings are not errors either (16
+of 20 rows in the dry run), so most rows a rater sees are fine whatever the `none` share. More
+`none` rows would add work for every rater for a secondary figure.
 
 ## Raters and scoring
 
@@ -54,14 +60,24 @@ Two or more native raters per language fill the sheet independently, following
   interval is a Wilson interval on Kish's effective sample size. `strict` counts a string as
   real when every rater says so, `lenient` when any does.
 - **Agreement**: Cohen's kappa per rater pair on the yes/no label.
-- **Park rule**: fewer than 1 in 3 flags real parks the model review. The scorer says `park`
-  when even the lenient precision is under 1/3, `keep` when the strict one is not, and `split`
-  when the raters' disagreement decides it.
+- **Park rule**: fewer than 1 in 3 flags real parks the model review. Decided 11 Dec 2026,
+  before any real rating, and open to change until the first sheet comes back:
+  - The verdict is judged once per arm, on the result pooled over all languages (the `all`
+    table). Per language, with an effective sample of about 4 to 7 flags, the interval almost
+    always spans 1/3, so per-language results are reported but carry no verdict.
+  - It uses the 95% Wilson interval, not the point estimate: `park` when the upper bound of
+    the lenient precision is under 1/3, `keep` when the lower bound of the strict precision is
+    above 1/3, otherwise `inconclusive`. With one rater, strict and lenient are the same.
+  - The `checks` arm gets no verdict: it is not a model review, so there is nothing to park.
 
-Not handled yet: if the app's own maintainers acted on some model flags between `cb22419`
-and the later change above, those flags could count as confirmed errors without a rater.
-Whether they did is unchecked, so the scorer has no such input; decide it before results
-are read.
+Confirmed errors: if the app's own maintainers acted on some model flags between `cb22419`
+and the later change above, those strings are known errors without a rater. Whether they did
+is not checked yet. `bench precision --confirmed FILE` takes such a list, one `locale:key` per
+line, and counts each listed string as real for every arm that flagged it, rated or not. Make
+the list before results are read; the report gives how many sampled strings it matched.
+
+An `--arm` review CSV with no flags at all is refused: an empty file is far more likely a
+failed run than a model that found nothing.
 
 Precision is per string: a flagged string whose error the raters put in another category than
 the model's kind still counts as a hit. Kind agreement is a secondary analysis, not computed yet.

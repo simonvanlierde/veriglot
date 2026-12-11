@@ -9,7 +9,8 @@ key that maps each sheet row back to its stratum, its flags and its sampling wei
 that raters call a real error. Strata are drawn at different rates, so each row counts with the
 weight population/sampled of its stratum, and the interval is a Wilson interval on Kish's
 effective sample size. With several raters a row is real under ``strict`` when every rater says
-so and under ``lenient`` when any does; Cohen's kappa is reported per rater pair.
+so and under ``lenient`` when any does; Cohen's kappa is reported per rater pair. Strings listed
+as confirmed errors count as real for every arm that flagged them, rated or not.
 """
 
 import csv
@@ -25,7 +26,7 @@ from veriglot.csvio import escape_cell, unescape_cell
 from veriglot.review import check_catalogs
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
     from pathlib import Path
 
     from veriglot.catalog import Catalog
@@ -63,6 +64,8 @@ CATEGORIES = (
 SEVERITIES = ("minor", "major", "critical")
 PARK_BELOW = 1 / 3
 """The park rule: fewer than 1 in 3 flags real parks the model review."""
+VERDICT_ON = "all"
+"""Only the pooled result carries a park verdict; per language the interval is too wide."""
 
 type Flags = dict[tuple[str, str], list[str]]
 
@@ -251,53 +254,77 @@ def _share(rows: list[tuple[float, bool]]) -> dict[str, Any]:
 
 
 def park_rule(strict: dict[str, Any], lenient: dict[str, Any]) -> str:
-    """``park`` when even the lenient precision is under 1 in 3, ``keep`` when the strict one is not, else ``split``."""
+    """``park`` if the lenient interval is under 1/3, ``keep`` if the strict one is above it, else ``inconclusive``."""
     if lenient["precision"] is None:
         return "n/a"
-    if lenient["precision"] < PARK_BELOW:
+    if lenient["interval"][1] < PARK_BELOW:
         return "park"
-    return "keep" if strict["precision"] >= PARK_BELOW else "split"
+    return "keep" if strict["interval"][0] > PARK_BELOW else "inconclusive"
+
+
+def read_confirmed(path: Path) -> set[tuple[str, str]]:
+    """``(locale, key)`` per non-blank ``locale:key`` line."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return {(loc, key) for loc, _, key in (line.strip().partition(":") for line in lines if line.strip())}
 
 
 def score(
     key: list[dict[str, Any]],
     ratings: Mapping[str, list[dict[str, str]]],
     arms: Mapping[str, Flags] | None = None,
+    confirmed: Iterable[tuple[str, str]] = (),
 ) -> dict[str, Any]:
     """Precision per language and arm, stratum counts and rater agreement; see the module docstring.
 
     ``arms`` adds reviews made after sampling (a baseline prompt, say), scored on the same rows.
+    ``confirmed`` lists ``(locale, key)`` known to be real errors without a rater.
 
     Raises:
-        ValueError: a sheet row is invalid (see ``_labels``).
+        ValueError: a sheet row is invalid (see ``_labels``), or an arm in ``arms`` has no flags.
     """
     labels = _labels(key, ratings)
     extra = dict(arms or {})
+    if empty := sorted(a for a, f in extra.items() if not f):
+        msg = f"arm(s) {', '.join(empty)} have no flags; check the review CSV"
+        raise ValueError(msg)
+    known = set(confirmed)
+    sure = {r["row"] for r in key if (r["locale"], r["key"]) in known}
+
+    def real(r: dict[str, Any], agree: Callable[[Iterable[bool]], bool]) -> bool:
+        return r["row"] in sure or agree(labels[r["row"]].values())
+
     names = sorted({a for r in key for a in r["flags"]} | set(extra))
     raters = sorted(ratings)
-    result: dict[str, Any] = {"raters": raters, "unrated": sum(r["row"] not in labels for r in key), "locales": {}}
-    for loc in [*sorted({r["locale"] for r in key}), "all"]:
-        rows = [r for r in key if loc in ("all", r["locale"]) and r["row"] in labels]
+    result: dict[str, Any] = {
+        "raters": raters,
+        "unrated": sum(r["row"] not in labels and r["row"] not in sure for r in key),
+        "confirmed": len(sure),
+        "locales": {},
+    }
+    for loc in [*sorted({r["locale"] for r in key}), VERDICT_ON]:
+        rows = [r for r in key if loc in (VERDICT_ON, r["locale"]) and (r["row"] in labels or r["row"] in sure)]
         out_arms = {}
         for arm in names:
-            flags = extra.get(arm) or {(r["locale"], r["key"]): r["flags"].get(arm) for r in rows}
+            flags = extra[arm] if arm in extra else {(r["locale"], r["key"]): r["flags"].get(arm) for r in rows}
             flagged = [r for r in rows if flags.get((r["locale"], r["key"]))]
-            strict = _share([(r["weight"], all(labels[r["row"]].values())) for r in flagged])
-            lenient = _share([(r["weight"], any(labels[r["row"]].values())) for r in flagged])
+            strict = _share([(r["weight"], real(r, all)) for r in flagged])
+            lenient = _share([(r["weight"], real(r, any)) for r in flagged])
             out_arms[arm] = {
                 "n": len(flagged),
                 "strict": strict,
                 "lenient": lenient,
-                "park": park_rule(strict, lenient),
+                "park": park_rule(strict, lenient) if loc == VERDICT_ON and arm != CHECKS else None,
             }
         strata = {}
         for stratum in sorted({r["stratum"] for r in rows}):
             in_s = [r for r in rows if r["stratum"] == stratum]
-            k = sum(all(labels[r["row"]].values()) for r in in_s)
+            k = sum(real(r, all) for r in in_s)
             strata[stratum] = {"real_strict": k, "n": len(in_s), "interval": list(wilson(k, len(in_s)))}
         kappa = {}
         for a, b in itertools.combinations(raters, 2):
-            both = [labels[r["row"]] for r in rows if a in labels[r["row"]] and b in labels[r["row"]]]
+            both = [
+                labels[r["row"]] for r in rows if r["row"] in labels and a in labels[r["row"]] and b in labels[r["row"]]
+            ]
             value = cohen_kappa([x[a] for x in both], [x[b] for x in both])
             kappa[f"{a} {b}"] = None if math.isnan(value) else value
         result["locales"][loc] = {"arms": out_arms, "strata": strata, "kappa": kappa}
@@ -318,7 +345,12 @@ def _pct(share: dict[str, Any]) -> str:
 
 def table(result: dict[str, Any]) -> str:
     """Markdown tables: precision per arm, then real errors per stratum, then kappa, for each language."""
-    parts = [f"Raters: {', '.join(result['raters'])}; unrated rows: {result['unrated']}."]
+    parts = [
+        (
+            f"Raters: {', '.join(result['raters'])}; unrated rows: {result['unrated']};"
+            f" confirmed without a rater: {result['confirmed']}. The park rule is judged on `all` only."
+        )
+    ]
     for loc, data in result["locales"].items():
         parts += [
             "",
@@ -328,7 +360,7 @@ def table(result: dict[str, Any]) -> str:
             "|---|---|---|---|---|",
         ]
         parts += [
-            f"| {arm} | {a['n']} | {_pct(a['strict'])} | {_pct(a['lenient'])} | {a['park']} |"
+            f"| {arm} | {a['n']} | {_pct(a['strict'])} | {_pct(a['lenient'])} | {a['park'] or '-'} |"
             for arm, a in data["arms"].items()
         ]
         parts += ["", "| Stratum | Real (all raters agree) / rated, unweighted |", "|---|---|"]

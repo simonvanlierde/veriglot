@@ -177,7 +177,10 @@ def read_sheet(path: Path) -> list[dict[str, str]]:
         ValueError: a column of the sheet is missing.
     """
     with path.open(newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
+        header = f.readline()
+        f.seek(0)
+        # Excel set to Dutch, German or French saves "CSV" with semicolons.
+        reader = csv.DictReader(f, delimiter=";" if header.count(";") > header.count(",") else ",")
         if missing := [c for c in SHEET_COLUMNS if c not in (reader.fieldnames or ())]:
             msg = f"{path.as_posix()}: rater sheet lacks column(s) {', '.join(missing)}"
             raise ValueError(msg)

@@ -105,6 +105,24 @@ def test_sheet_is_blind(run: dict[str, Path], tmp_path: Path):
     assert [r["row"] for r in rows] == [f"nl-{i:03d}" for i in range(1, len(rows) + 1)]
 
 
+def test_sheet_order_is_not_grouped_by_stratum(run: dict[str, Path], tmp_path: Path):
+    sample(run, tmp_path / "s", per=10)
+    strata = [r["stratum"] for r in read_jsonl(tmp_path / "s" / "key.jsonl")]
+    assert strata != sorted(strata)
+
+
+def test_semicolon_sheet_reads_like_a_comma_sheet(run: dict[str, Path], tmp_path: Path):
+    sample(run, tmp_path / "s", per=10)
+    rated = rate(tmp_path / "s" / "sheet-nl.csv", {"k1": "yes"})
+    rows = precision.read_sheet(rated)
+    semi = tmp_path / "semi.csv"
+    with semi.open("w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=precision.SHEET_COLUMNS, delimiter=";")
+        w.writeheader()
+        w.writerows(rows)
+    assert precision.read_sheet(semi) == rows
+
+
 def test_sampling_is_seeded(run: dict[str, Path], tmp_path: Path):
     sample(run, tmp_path / "x", seed=3)
     sample(run, tmp_path / "y", seed=3)

@@ -98,7 +98,11 @@ function render() {
   say("counter", `${decided} decided${state.dirty ? ", unsaved changes" : ""}`);
   $("counter").classList.toggle("dirty", state.dirty);
   // aria-disabled, not disabled: the button keeps focus after a save empties the list of decisions.
-  for (const id of ["save", "preview"]) $(id).setAttribute("aria-disabled", String(decided === 0));
+  // The reason is linked only while it applies: a hidden element named by aria-describedby is still read out.
+  for (const id of ["save", "preview"]) {
+    $(id).setAttribute("aria-disabled", String(decided === 0));
+    if (decided === 0) $(id).setAttribute("aria-describedby", "save-why"); else $(id).removeAttribute("aria-describedby");
+  }
   $("save-why").hidden = decided > 0;
   renderDetail();
 }

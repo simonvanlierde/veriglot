@@ -169,6 +169,7 @@ await page.keyboard.press("e");
 const start = await page.evaluate(() => { const a = document.getElementById("edited"); return a.value.slice(a.selectionStart, a.selectionEnd); });
 check("edit on a missing entry starts from the selected source", start === "Contributors", JSON.stringify(start));
 check("unsaved changes are marked", await page.evaluate(() => document.getElementById("counter").classList.contains("dirty")));
+check("save no longer describes itself as having nothing to save", await page.evaluate(() => !document.getElementById("save").hasAttribute("aria-describedby")));
 await page.keyboard.type("Bijdragers");
 await saveAndReload();
 // The message of the previous save is still shown, so wait for this row's outcome.

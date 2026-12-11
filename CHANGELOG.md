@@ -8,6 +8,7 @@ All notable changes are recorded here, following [Keep a Changelog](https://keep
 
 - `veriglot review-model --format jsonl` prints each finding as its entry is answered, in completion order, and a summary line last; a terminal shows `reviewed N/M` progress on stderr, except with `--format json` or `jsonl`; a rerun given `--log` explicitly reuses the answers in that log (matched by a new `request_sha256` log field) and asks only for the rest; Ctrl-C or a run that stops on an error still prints the findings answered so far.
 - `veriglot kinds` lists the finding kinds, their severity and the command that reports them; `bench score --format json` prints the score cells.
+- `bench score --qe` also prints a MetricX threshold per language, splitting the global rule's control flags across languages by largest remainder, and ROC AUC per language; the JSON gains `locale_thresholds`, `locale_cells` and `qe_auc`. The global threshold stays the default.
 - `src/veriglot/findings.schema.json` describes the `check` and `review-model` JSON and JSON Lines output.
 - `veriglot review-model` reviews translations with a model on any chat-completions server and reports `meaning`, `omission`, `addition`, `terminology`, `register`, `grammar` and `untranslated` findings in the same type, CSV and `apply` step as `check`; calls are constrained, validated, retried once and logged with the prompt hash.
 - `bench score --qe` tabulates a MetricX-24 quality-estimation baseline (`scripts/metricx_qe.py`) at matched flag rates.
@@ -26,6 +27,7 @@ All notable changes are recorded here, following [Keep a Changelog](https://keep
 ### Fixed
 
 - The JSON printed when a command fails keeps the success shape (`findings: []` for `check` and `review-model`), and Ctrl-C with `--format json` or `jsonl` prints the object too.
+- `bench score --qe-rate` takes only a share between 0 and 1 (exclusive) and reports anything else as a usage error, instead of crashing with an `IndexError` at 1 or above.
 - `veriglot apply` rejects a later row of a model kind on an entry an earlier row changed as stale, instead of skipping it as resolved.
 - Model calls retry with a doubled `max_tokens` after a length stop, treat `http.client` errors as recorded failures, ignore proxy variables and redirects for loopback servers, and JSON-encode catalog text in the prompts; `--extra-body` must be a JSON object.
 - `bench run` keeps answers as they arrive, retries failed items on rerun (and an item whose answer line a stopped run cut off), refuses to mix runs and exits 3 on failures; `bench score` checks the items hash.

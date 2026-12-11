@@ -422,6 +422,16 @@ def test_cli_bench_score_without_runs_or_qe_is_a_usage_error(tmp_path: Path):
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize("rate", ["0", "1", "1.5", "-0.1", "nan", "seven"])
+def test_cli_bench_score_qe_rate_out_of_range_is_a_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], rate: str
+):
+    with pytest.raises(SystemExit) as exc:
+        main(["bench", "score", str(tmp_path / "i.jsonl"), "--qe", str(tmp_path), "--qe-rate", rate])
+    assert exc.value.code == 2
+    assert "--qe-rate: expected a share between 0 and 1" in capsys.readouterr().err
+
+
 def test_cli_bench_score_json(tmp_path: Path, catalogs: Cats, capsys: pytest.CaptureFixture[str]):
     items = _make(tmp_path, catalogs)
 
@@ -442,6 +452,8 @@ def test_cli_bench_score_json(tmp_path: Path, catalogs: Cats, capsys: pytest.Cap
     assert clean["interval"][0] == 0.0
     assert data["qe"][0]["rate"] == 0.5
     assert data["qe"][0]["cells"]
+    assert data["qe"][0]["locale_cells"]
+    assert data["qe_auc"] == 0.5  # every item scores 1.0: all ties
 
 
 def test_bench_run_warns_when_the_output_is_not_git_ignored(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
@@ -468,6 +480,65 @@ def test_qe_threshold_flags_the_requested_share_of_controls():
     cells = bench.qe_cells(items, scores, t)
     assert (cells["clean", "all"].k, cells["clean", "all"].n) == (2, 10)
     assert (cells["omission", "nl"].k, cells["omission", "nl"].n) == (2, 4)  # 8.5 and 12.0
+
+
+def _two_locale_items() -> tuple[list[bench.Item], dict[str, float]]:
+    """German controls score high, Dutch low: one global threshold spends every flag on German."""
+    items, scores = [], {}
+    for loc, base in (("nl", 0.0), ("de", 10.0)):
+        for i in range(10):
+            items.append(bench.Item(f"{loc}:c{i}:clean", loc, f"c{i}", "clean", "s", "t", "t"))
+            scores[f"{loc}:c{i}:clean"] = base + i
+        items.append(bench.Item(f"{loc}:p:omission", loc, "p", "omission", "s", "t", "t"))
+        scores[f"{loc}:p:omission"] = base + 9.5  # above every control of its own language
+    return items, scores
+
+
+def test_qe_locale_thresholds_spend_the_same_control_flags_per_language():
+    items, scores = _two_locale_items()
+    assert bench.qe_threshold(items, scores, 0.2) == 15.0  # 4 of 20 controls, all German
+    per = bench.qe_locale_thresholds(items, scores, 0.2)
+    assert per == {"de": 17.0, "nl": 7.0}  # 2 of 10 each
+    glob, loc = bench.qe_cells(items, scores, 15.0), bench.qe_cells(items, scores, per)
+    assert glob["clean", "all"].k == loc["clean", "all"].k == 4  # equal overall flag rate
+    assert (glob["omission", "all"].k, loc["omission", "all"].k) == (1, 2)
+
+
+def test_qe_locale_thresholds_give_the_remainder_to_the_largest_fractions():
+    items, scores = _two_locale_items()
+    items = [i for i in items if i.id != "nl:c0:clean"]  # 9 nl, 10 de controls
+    per = bench.qe_locale_thresholds(items, scores, 0.28)  # 5 of 19: quotas nl 2.52, de 2.8
+    assert sum(scores[i.id] > per[i.locale] for i in items if i.kind == "clean") == 5
+    assert per == {"de": 16.0, "nl": 7.0}  # de gets 3, nl 2
+
+
+def test_qe_locale_thresholds_break_remainder_ties_by_language():
+    items, scores = _two_locale_items()
+    per = bench.qe_locale_thresholds(items, scores, 0.25)  # 5 of 20: quotas 2.5 and 2.5
+    assert per == {"de": 16.0, "nl": 7.0}  # the tie goes to de, which sorts first
+
+
+@pytest.mark.parametrize(
+    ("drop", "rate", "flagged"),
+    [
+        ("nl", 0.2, {"de": 3, "nl": 0}),  # nl has planted items but no controls: no threshold, no flags
+        ("", 0.95, {"de": 11, "nl": 10}),  # de's share rounds up to all 10 controls: flag every de string
+    ],
+)
+def test_qe_locale_thresholds_edge_languages(drop: str, rate: float, flagged: dict[str, int]):
+    items, scores = _two_locale_items()
+    items = [i for i in items if not (i.locale == drop and i.kind == "clean")]
+    cells = bench.qe_cells(items, scores, bench.qe_locale_thresholds(items, scores, rate))
+    assert {
+        loc: sum(cells[kind, loc].k for kind in ("clean", "omission") if (kind, loc) in cells) for loc in flagged
+    } == flagged
+
+
+def test_qe_auc_is_the_chance_a_planted_string_outscores_a_control():
+    items, scores = _two_locale_items()
+    assert bench.qe_auc(items, scores, "nl") == 1.0
+    assert bench.qe_auc(items, scores, "all") == pytest.approx(0.75)  # the nl error beats only nl controls
+    assert math.isnan(bench.qe_auc(items, scores, "fr"))
 
 
 def test_qe_table_and_cli_read_scores_and_check_the_items_hash(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

@@ -3,6 +3,7 @@
 import argparse
 import io
 import json
+import math
 import os
 import signal
 import sys
@@ -177,12 +178,23 @@ def _bench_parser(sub: argparse._SubParsersAction) -> None:
     score.add_argument("--qe", type=Path, metavar="DIR", help="MetricX scores directory (scripts/metricx_qe.py output)")
     score.add_argument(
         "--qe-rate",
-        type=float,
+        type=_rate,
         action="append",
         metavar="RATE",
         help="share of controls the QE threshold flags, on the controls themselves (repeatable; default 0.07 and 0.10)",
     )
     score.add_argument("--format", choices=("text", "json"), default="text", help="output format")
+
+
+def _rate(text: str) -> float:
+    try:
+        rate = float(text)
+    except ValueError:
+        rate = -1.0
+    if not 0 < rate < 1:
+        msg = f"expected a share between 0 and 1 (exclusive), not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return rate
 
 
 def _modes(text: str) -> tuple[str, ...]:
@@ -511,11 +523,21 @@ def _score(args: argparse.Namespace) -> int:
             for (name, mode), cells in bench_mod.score_columns(items, runs, items_sha).items()
         ]
         if scores is not None:
-            thresholds = [bench_mod.qe_threshold(items, scores, r) for r in rates]
-            payload["qe"] = [
-                {"rate": r, "threshold": t, "cells": _cells(bench_mod.qe_cells(items, scores, t), args.locale)}
-                for r, t in zip(rates, thresholds, strict=True)
-            ]
+            payload["qe"] = []
+            for r in rates:
+                t = bench_mod.qe_threshold(items, scores, r)
+                per = bench_mod.qe_locale_thresholds(items, scores, r)
+                payload["qe"].append(
+                    {
+                        "rate": r,
+                        "threshold": t,
+                        "cells": _cells(bench_mod.qe_cells(items, scores, t), args.locale),
+                        "locale_thresholds": per,
+                        "locale_cells": _cells(bench_mod.qe_cells(items, scores, per), args.locale),
+                    }
+                )
+            auc = bench_mod.qe_auc(items, scores, args.locale)
+            payload["qe_auc"] = None if math.isnan(auc) else auc
         print(json.dumps(_envelope(**payload), indent=2))
         return 0
     if runs:

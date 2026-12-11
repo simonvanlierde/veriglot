@@ -676,28 +676,74 @@ def qe_threshold(items: list[Item], scores: dict[str, float], rate: float) -> fl
     return controls[int(rate * len(controls))]
 
 
-def qe_cells(items: list[Item], scores: dict[str, float], threshold: float) -> dict[tuple[str, str], Cell]:
-    """Cells keyed by ``(kind, locale)``: items whose score exceeds ``threshold`` are flagged."""
+def qe_locale_thresholds(items: list[Item], scores: dict[str, float], rate: float) -> dict[str, float]:
+    """One threshold per language that together flag as many controls as :func:`qe_threshold` does.
+
+    Each language gets its share of the ``int(rate * controls)`` flags by largest remainder, so the
+    overall flag rate on controls matches the global rule and only where the flags fall changes.
+    In-sample, like :func:`qe_threshold`. A language without controls gets no threshold. A language
+    whose share is all of its controls gets ``-inf``, so every string in it is flagged.
+    """
+    controls: dict[str, list[float]] = {}
+    for i in items:
+        if i.kind == CONTROL:
+            controls.setdefault(i.locale, []).append(scores[i.id])
+    quota = {loc: rate * len(s) for loc, s in controls.items()}
+    take = {loc: int(q) for loc, q in quota.items()}
+    spare = int(rate * sum(map(len, controls.values()))) - sum(take.values())
+    # Ties in the remainder go to the language that sorts first, so the result is stable.
+    for loc in sorted(quota, key=lambda loc: (take[loc] - quota[loc], loc))[:spare]:
+        take[loc] += 1
+    return {loc: [*sorted(s, reverse=True), -math.inf][take[loc]] for loc, s in sorted(controls.items())}
+
+
+def qe_auc(items: list[Item], scores: dict[str, float], locale: str = "all") -> float:
+    """ROC AUC of the score for planted against unperturbed strings: the chance a planted one scores worse.
+
+    Ties count half; ``nan`` when the language has no planted or no unperturbed items.
+    """
+    picked = [i for i in items if locale in {"all", i.locale}]
+    bad = [scores[i.id] for i in picked if i.kind != CONTROL]
+    good = [scores[i.id] for i in picked if i.kind == CONTROL]
+    if not bad or not good:
+        return math.nan
+    return sum((b > g) + 0.5 * (b == g) for b in bad for g in good) / (len(bad) * len(good))
+
+
+def qe_cells(
+    items: list[Item], scores: dict[str, float], threshold: float | dict[str, float]
+) -> dict[tuple[str, str], Cell]:
+    """Cells keyed by ``(kind, locale)``: items whose score exceeds ``threshold`` are flagged.
+
+    ``threshold`` is one number, or one per language from :func:`qe_locale_thresholds`; a language
+    missing from it (one with no controls to set a threshold on) is never flagged.
+    """
     counts: dict[tuple[str, str], list[int]] = {}
     for item in items:
+        t = threshold.get(item.locale, math.inf) if isinstance(threshold, dict) else threshold
         for loc in (item.locale, "all"):
             c = counts.setdefault((item.kind, loc), [0, 0])
             c[1] += 1
-            c[0] += scores[item.id] > threshold
+            c[0] += scores[item.id] > t
     return {k: Cell(c[0], c[1]) for k, c in counts.items()}
 
 
 def qe_table(items: list[Item], scores: dict[str, float], rates: list[float], locale: str = "all") -> str:
     """Markdown table of the quality-estimation scorer at thresholds that flag ``rates`` of the controls."""
-    thresholds = [qe_threshold(items, scores, r) for r in rates]
-    cells = [qe_cells(items, scores, t) for t in thresholds]
-    head = (
-        "| Planted kind | "
-        + " | ".join(f"score > {t:.2f} (target {r:.0%})" for t, r in zip(thresholds, rates, strict=True))
-        + " |"
-    )
-    rows = [head, "|---|" + "---|" * len(rates)]
+    heads: list[str] = []
+    cells: list[dict[tuple[str, str], Cell]] = []
+    for r in rates:
+        t = qe_threshold(items, scores, r)
+        per = qe_locale_thresholds(items, scores, r)
+        heads += [
+            f"score > {t:.2f} (target {r:.0%})",
+            "per language " + ", ".join(f"{loc} > {v:.2f}" for loc, v in per.items()) + f" (target {r:.0%})",
+        ]
+        cells += [qe_cells(items, scores, t), qe_cells(items, scores, per)]
+    rows = ["| Planted kind | " + " | ".join(heads) + " |", "|---|" + "---|" * len(heads)]
     for kind in (*KINDS, CONTROL):
         label = "flags on unperturbed strings" if kind == CONTROL else kind
         rows.append(f"| {label} | " + " | ".join(_fmt(c.get((kind, locale))) for c in cells) + " |")
-    return "\n".join(rows)
+    locales = [*sorted({i.locale for i in items}), "all"]
+    aucs = ", ".join(f"{loc} {qe_auc(items, scores, loc):.2f}" for loc in locales)
+    return "\n".join(rows) + f"\n\nROC AUC, planted against unperturbed strings: {aucs}"

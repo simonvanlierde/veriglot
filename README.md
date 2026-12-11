@@ -85,7 +85,10 @@ Prints a URL such as `http://127.0.0.1:41873/#token=...` and opens it in a brows
 kind, severity or text; move with `j`/`k` or the arrow keys; `a` accepts the proposed text, `r`
 rejects, `e` edits, `c` clears. Save applies the decisions with the same code as
 `veriglot apply` and shows each row as applied, rejected or skipped with the reason. Export
-and import use the review CSV columns. See [accessibility](docs/accessibility.md).
+and import use the review CSV columns. Importing a `review-model` CSV adds the model's
+findings to the list, labelled Model, beside the checks' findings; a model finding whose text
+changed since the review is marked stale, and saving it is rejected. See
+[accessibility](docs/accessibility.md).
 
 CRediT role names (`https://credit.niso.org/contributor-roles/...`) are vendored and
 never written; `--read-only GLOB` protects more keys.

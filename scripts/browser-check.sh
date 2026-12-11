@@ -18,6 +18,6 @@ trap 'kill $server' EXIT
 until [ -s "$out/url" ]; do sleep 0.2; done
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w" -v "$out:/out" -w /w \
     mcr.microsoft.com/playwright:v1.65.1-noble bash -c '
-    npm i --silent --prefix /tmp/axe @axe-core/playwright playwright@1.65.1 >/dev/null
+    npm i --silent --prefix /tmp/axe @axe-core/playwright@4.14.1 playwright@1.65.1 >/dev/null
     cp scripts/browser-check.mjs /tmp/axe/ && node /tmp/axe/browser-check.mjs "$0" "$1"
   ' "$(cat "$out/url")" /out/review.png

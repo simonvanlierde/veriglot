@@ -20,14 +20,16 @@ from typing import TYPE_CHECKING, Any
 
 from veriglot.apply import DecisionRow, Outcome, apply_decisions
 from veriglot.catalog import load_catalog
-from veriglot.csvio import read_decisions, write_findings
-from veriglot.review import Finding, check_catalogs
+from veriglot.csvio import read_decisions, read_findings, write_findings
+from veriglot.review import MODEL_ONLY_KINDS, Finding, check_catalogs, fingerprint
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 SCHEMA_VERSION = 1
-MAX_BODY = 1024 * 1024
+# A review-model CSV of 2,142 findings is 0.9 MB, and JSON escaping adds to that.
+MAX_BODY = 8 * 1024 * 1024
 TOKEN_HEADER = "X-Veriglot-Token"  # noqa: S105 - a header name, not a secret
 _STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -72,6 +74,28 @@ class ReviewServer(ThreadingHTTPServer):
             except OSError, ValueError, RuntimeError:
                 errors.append({"locale": locale, "message": _UNREADABLE})
         return found, errors
+
+    def model_findings(self, rows: list[Finding]) -> list[tuple[Finding, bool]]:
+        """The model's own findings among ``rows``, each with True when its texts changed since the review.
+
+        Rows of a kind the checks report are left out: the page has the checks' current findings,
+        and a CSV row does not say whether a check or the model reported it.
+        """
+        source = load_catalog(self.source)
+        targets = {}
+        for locale, path in self.targets.items():
+            try:
+                targets[locale] = load_catalog(path)
+            except OSError, ValueError, RuntimeError:
+                continue  # findings() reports the locale as unreadable
+        out = []
+        for f in rows:
+            if f.kind not in MODEL_ONLY_KINDS or f.locale not in targets:
+                continue
+            src, now = source.entries.get(f.key), targets[f.locale].entries.get(f.key)
+            current = fingerprint(src.text if src else "", now.text if now else "")
+            out.append((f, current != f.fingerprint))
+        return out
 
     def decide(self, rows: list[DecisionRow], *, dry_run: bool) -> tuple[list[Outcome], bool]:
         """Apply rows per locale; a locale that cannot be read or written rejects only its own rows."""
@@ -179,7 +203,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "schema_version": SCHEMA_VERSION,
                 "locales": list(self.server.targets),
                 "read_only": list(self.server.read_only),
-                "findings": [f.to_dict() for f in found],
+                "findings": [{**f.to_dict(), "origin": "check"} for f in found],
             }
             return HTTPStatus.OK, "application/json", _json(payload)
         raise _HttpError(HTTPStatus.NOT_FOUND, "not found")
@@ -200,21 +224,17 @@ class _Handler(BaseHTTPRequestHandler):
             decisions = {r.id: r for r in _rows(body.get("decisions"))}
             if any(r.decision not in _DECISIONS for r in decisions.values()):
                 raise _HttpError(HTTPStatus.BAD_REQUEST, "decision must be accept, edit, reject or empty")
+            model = [f for f, _ in self._model(body)] if "csv" in body else []
             out = io.StringIO()
-            write_findings(self.server.findings()[0], out, decisions)
+            write_findings(self.server.findings()[0] + model, out, decisions)
             return HTTPStatus.OK, "text/csv; charset=utf-8", out.getvalue().encode()
-        text = body.get("csv")
-        if not isinstance(text, str):
-            raise _HttpError(HTTPStatus.BAD_REQUEST, "csv must be a string")
-        try:
-            rows = read_decisions(io.StringIO(text.removeprefix(chr(0xFEFF)), newline=""))
-        except (ValueError, csv.Error) as exc:
-            raise _HttpError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
-        return (
-            HTTPStatus.OK,
-            "application/json",
-            _json({"schema_version": SCHEMA_VERSION, "rows": [asdict(r) for r in rows]}),
-        )
+        rows = _read_csv(body, read_decisions)
+        model = [{**f.to_dict(), "origin": "model", "stale": stale} for f, stale in self._model(body)]
+        payload = {"schema_version": SCHEMA_VERSION, "rows": [asdict(r) for r in rows], "findings": model}
+        return HTTPStatus.OK, "application/json", _json(payload)
+
+    def _model(self, body: dict[str, Any]) -> list[tuple[Finding, bool]]:
+        return self.server.model_findings(_read_csv(body, read_findings))
 
     def _body(self) -> dict[str, Any]:
         try:
@@ -234,6 +254,16 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             raise _HttpError(HTTPStatus.BAD_REQUEST, "body must be a JSON object")
         return body
+
+
+def _read_csv[T](body: dict[str, Any], reader: Callable[[io.StringIO], list[T]]) -> list[T]:
+    text = body.get("csv")
+    if not isinstance(text, str):
+        raise _HttpError(HTTPStatus.BAD_REQUEST, "csv must be a string")
+    try:
+        return reader(io.StringIO(text.removeprefix(chr(0xFEFF)), newline=""))
+    except (ValueError, csv.Error) as exc:
+        raise _HttpError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
 
 
 def _rows(raw: object) -> list[DecisionRow]:

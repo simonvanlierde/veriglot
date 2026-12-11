@@ -9,7 +9,7 @@ use them both as markup and as literal XML names.
 import re
 from dataclasses import dataclass, field
 
-_NAME = re.compile(r"[^\s{}(),#'<>:]+")
+_NAME = re.compile(r"[^\s{}(),#'<>:=]+")
 _TYPE = re.compile(r"[A-Za-z]+")
 # Exact keys are integers only, as in Lingui's @messageformat/parser.
 _KEY = re.compile(r"=\d+|[^\s{}=][^\s{}]*")

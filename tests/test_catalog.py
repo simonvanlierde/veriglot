@@ -242,11 +242,13 @@ def test_insert_classifies_indented_comments(tmp_path: Path):
 
 def test_write_through_a_symlink_keeps_the_link(tmp_path: Path):
     target = _po(tmp_path, 'msgid "a"\nmsgstr "A"\n')
-    link = tmp_path / "link.po"
-    link.symlink_to(target)
+    (tmp_path / "app").mkdir()
+    link = tmp_path / "app" / "link.po"
+    link.symlink_to(Path("..") / target.name)  # relative, from another directory
     write_texts(load_catalog(link), {"a": "B"})
     assert link.is_symlink()
     assert load_catalog(target).entries["a"].text == "B"
+    assert [p.name for p in link.parent.iterdir()] == ["link.po"]  # the temp file went next to the target
 
 
 def test_json_with_a_bom_loads_and_keeps_it(tmp_path: Path):

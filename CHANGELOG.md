@@ -6,7 +6,7 @@ All notable changes are recorded here, following [Keep a Changelog](https://keep
 
 ### Added
 
-- A dev-only differential test checks that `veriglot.icu` accepts and rejects the same messages as the FormatJS parser (`icu-messageformat-parser`) over the fixtures and generated messages, and lists the five known differences.
+- A dev-only differential test checks that `veriglot.icu` accepts and rejects the same messages as the FormatJS parser (`icu-messageformat-parser`) over the fixtures and generated messages, and lists the four known differences.
 - `veriglot review-model` and `bench run` exit 4 when some answers failed (a partial run), so a script can tell a partial run from one that could not run; they exit 3 for a server that cannot be reached, a run that stops early, or every answer failing.
 - `veriglot review-model --format jsonl` prints each finding as its entry is answered, in completion order, and a summary line last; a terminal shows `reviewed N/M` progress on stderr, except with `--format json` or `jsonl`; a rerun given `--log` explicitly reuses the answers in that log (matched by a new `request_sha256` log field) and asks only for the rest; Ctrl-C or a run that stops on an error still prints the findings answered so far.
 - `veriglot kinds` lists the finding kinds, their severity and the command that reports them; `bench score --format json` prints the score cells.
@@ -30,6 +30,7 @@ All notable changes are recorded here, following [Keep a Changelog](https://keep
 - `veriglot apply` writes through a symlinked catalog to its target and keeps the link, instead of replacing the link with a regular file.
 - A flat JSON catalog with a UTF-8 byte order mark is read instead of failing with `Unexpected UTF-8 BOM`.
 - A key defined twice in a catalog (a `.po` msgid in the same or another context, or a JSON key) is a `duplicate` error finding instead of being dropped silently (same context) or stopping the check (other context); `apply` rejects rows for that key as `duplicate`.
+- An `=` in an ICU argument name (`{a=0}`) is a syntax error, as in ICU and FormatJS.
 - Every plural and select nested in a branch, and every repeat of a branching argument, is compared with the source argument at the same place; only the first occurrence of each name was compared before.
 - The JSON printed when a command fails keeps the success shape (`findings: []` for `check` and `review-model`), and Ctrl-C with `--format json` or `jsonl` prints the object too.
 - `veriglot apply` rejects a later row of a model kind on an entry an earlier row changed as stale, instead of skipping it as resolved.

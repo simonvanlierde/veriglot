@@ -3,7 +3,6 @@
 FormatJS runs with `ignore_tag=True` (veriglot scans tags itself) and `requires_other_clause=True`.
 """
 
-import re
 from pathlib import Path
 
 import pytest
@@ -46,7 +45,6 @@ KNOWN_DIFFERENCES = [
     ("{n, spellout}", True, False),  # FormatJS knows only number, date, time and the branching types
     ("text }", False, True),  # FormatJS keeps an unmatched top-level `}` as text
     ("It'<b>{", False, True),  # FormatJS opens a quote at `'<`; veriglot keeps the apostrophe (`l'<0>`)
-    ("{a=0}", True, False),  # veriglot allows `=` in an argument name
 ]
 
 
@@ -65,5 +63,4 @@ def test_random_messages_agree(message: str):
         parse(message)
     except IcuSyntaxError as exc:
         assume(not str(exc).startswith("unmatched '}'"))
-    assume(not re.search(r"\{[^,}]*=", message))  # `=` in an argument name
     assert veriglot_accepts(message) == formatjs_accepts(message)

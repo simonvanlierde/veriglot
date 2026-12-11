@@ -58,6 +58,11 @@ Two or more native raters per language fill the sheet independently, following
   when even the lenient precision is under 1/3, `keep` when the strict one is not, and `split`
   when the raters' disagreement decides it.
 
+Not handled yet: if the app's own maintainers acted on some model flags between `cb22419`
+and the later change above, those flags could count as confirmed errors without a rater.
+Whether they did is unchecked, so the scorer has no such input; decide it before results
+are read.
+
 Precision is per string: a flagged string whose error the raters put in another category than
 the model's kind still counts as a hit. Kind agreement is a secondary analysis, not computed yet.
 

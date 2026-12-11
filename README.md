@@ -164,15 +164,7 @@ Call logs end in `.log.jsonl` and are git-ignored; each starts with the canary l
 
 ## Development
 
-Install uv and just, then run:
-
-```sh
-just py-sync
-uv tool install prek
-prek install
-just check
-just hooks
-```
+Setup, checks and maintainer tasks are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## License
 

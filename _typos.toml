@@ -5,3 +5,5 @@ extend-exclude = ["tests/fixtures/", "src/veriglot/bench.py", "tests/test_bench.
 
 [default.extend-words]
 Christiaan = "Christiaan"
+# The in-toto provenance bundle suffix, `<asset>.intoto.jsonl`, in the release workflow.
+intoto = "intoto"

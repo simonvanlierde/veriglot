@@ -75,6 +75,7 @@ def test_tags_are_kept_not_parsed():
         "{n, plural, =1e3 {x} other {y}}",
         "{n, plural, =1.5 {x} other {y}}",
         "{n, plural, =-1 {x} other {y}}",
+        "{a=0}",  # ICU forbids pattern syntax such as `=` in an argument name
     ],
 )
 def test_syntax_errors(message: str):

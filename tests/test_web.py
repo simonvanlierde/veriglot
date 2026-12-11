@@ -12,10 +12,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from veriglot import model as model_mod
 from veriglot.apply import DecisionRow
+from veriglot.cli import main
 from veriglot.csvio import read_decisions, write_findings
 from veriglot.review import Finding, Kind, Severity
-from veriglot.web import ReviewServer, make_server
+from veriglot.web import MAX_BODY, ReviewServer, make_server
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -151,7 +153,7 @@ def test_oversized_body_is_413(server: ReviewServer, target: Path):
     conn.putrequest("POST", "/api/decisions", skip_host=True)
     conn.putheader("Host", f"127.0.0.1:{server.server_port}")
     conn.putheader("X-Veriglot-Token", server.token)
-    conn.putheader("Content-Length", str(2 * 1024 * 1024))
+    conn.putheader("Content-Length", str(MAX_BODY + 1))
     conn.endheaders()
     assert conn.getresponse().status == 413
     conn.close()
@@ -323,3 +325,77 @@ def test_csv_escapes_every_text_cell():
     assert (row["id"], row["key"], row["decision"]) == ("'=k:missing", "'=k", "'=cmd")
     back = read_decisions(io.StringIO(out.getvalue()))[0]
     assert (back.id, back.decision, back.note) == ("=k:missing", "=cmd", "=n")
+
+
+def review_model_csv(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], target: Path) -> str:
+    """The CSV `veriglot review-model --format csv` prints for ``target``, from a stub model."""
+    found = {"kind": "meaning", "severity": "error", "message": "wrong word", "proposed": "Annuleren"}
+    replies: list[dict[str, object]] = [{"data": [{"id": "m"}]}, {"version": "9"}]
+    replies += [
+        {
+            "choices": [
+                {"finish_reason": "stop", "message": {"content": json.dumps({"rationale": "r", "findings": [found]})}}
+            ]
+        }
+    ] * 20
+    monkeypatch.setattr(model_mod, "_http", lambda _url, _body, _timeout: replies.pop(0))
+    argv = ["review-model", str(EN), str(target), "--base-url", "http://127.0.0.1:8000/v1", "--model", "m"]
+    main([*argv, "--log", str(target.parent / "calls.jsonl"), "--format", "csv", "--with-checks"])
+    return capsys.readouterr().out
+
+
+def test_import_loads_review_model_findings(
+    server: ReviewServer, target: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    sheet = review_model_csv(monkeypatch, capsys, target)
+    assert "nl:cancel:meaning" in sheet
+    target.write_text(target.read_text(encoding="utf-8").replace("in de XML.", "in XML."), "utf-8")
+    status, _, out = call(server, "POST", "/api/import", {"csv": sheet})
+    assert status == 200
+    model = {f["id"]: f for f in json.loads(out)["findings"]}
+    checks = findings(server)
+    # Only the model's own kinds come in; the checks rows in the sheet are already on the page.
+    assert model
+    assert {f["origin"] for f in model.values()} == {"model"}
+    assert {f["origin"] for f in checks.values()} == {"check"}
+    assert not set(model) & set(checks)
+    assert model["nl:cancel:meaning"]["proposed"] == "Annuleren"
+    assert model["nl:cancel:meaning"]["stale"] is False
+    assert model["nl:errImportNoXmlContribs:meaning"]["stale"] is True
+
+    # A model finding saves through the same apply step, and exports with its decision.
+    row = model["nl:cancel:meaning"]
+    decision = {"id": row["id"], "fingerprint": row["fingerprint"], "decision": "accept", "proposed": "Annuleren"}
+    status, _, out = call(server, "POST", "/api/export", {"decisions": [decision], "csv": sheet})
+    exported = {r.id: r for r in read_decisions(io.StringIO(out.decode(), newline=""))}
+    assert exported["nl:cancel:meaning"].decision == "accept"
+    _, _, out = call(server, "POST", "/api/decisions", {"rows": [decision]})
+    assert json.loads(out)["outcomes"][0]["status"] == "applied"
+    assert 'msgid "cancel"\nmsgstr "Annuleren"' in target.read_text(encoding="utf-8")
+
+
+def test_import_drops_model_rows_with_a_mismatched_or_repeated_id(server: ReviewServer):
+    def row(id_: str, key: str, message: str) -> Finding:
+        return Finding(id_, "nl", key, Kind.GRAMMAR, Severity.WARNING, "", "", "", message, None, "x")
+
+    sheet = io.StringIO()
+    # An id that names a check kind would decide the check's finding with the model's fingerprint.
+    write_findings(
+        [
+            row("nl:cancel:grammar", "cancel", "first"),
+            row("nl:cancel:grammar", "cancel", "repeat"),
+            row("nl:cancel:untranslated", "cancel", "id says another kind"),
+            row("nl:other:grammar", "cancel", "id says another key"),
+        ],
+        sheet,
+    )
+    _, _, out = call(server, "POST", "/api/import", {"csv": sheet.getvalue()})
+    assert [(f["id"], f["message"]) for f in json.loads(out)["findings"]] == [("nl:cancel:grammar", "first")]
+
+
+def test_import_of_a_decisions_only_csv_has_no_findings(server: ReviewServer):
+    status, _, out = call(
+        server, "POST", "/api/import", {"csv": "id,fingerprint,decision\nnl:cancel:untranslated,x,reject\n"}
+    )
+    assert status == 200
+    assert json.loads(out)["findings"] == []

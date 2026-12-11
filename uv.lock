@@ -583,6 +583,18 @@ wheels = [
 ]
 
 [[package]]
+name = "icu-messageformat-parser"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/76/31/e82bc4bd75944f99f9131c21480fb3210c5f484b953d9e5266e026e1d638/icu_messageformat_parser-0.2.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:533bbfabf28bdad5c1452ef86022d63e5c8d77dd184b857cb868ce61ff08d02a", size = 979528, upload-time = "2026-11-17T13:38:38.244Z" },
+    { url = "https://files.pythonhosted.org/packages/02/98/ebb9f9cf012ebbf0f4ba55ebe5720c5a200eca4cd83256b63009732c7f9d/icu_messageformat_parser-0.2.0-cp312-abi3-macosx_11_0_x86_64.whl", hash = "sha256:e1d3190a750612d9f8c89667ad2242e5074fc0704804534b306ce845653d10ea", size = 1023107, upload-time = "2026-11-17T13:38:40.41Z" },
+    { url = "https://files.pythonhosted.org/packages/19/d4/731f5d0db47178b60c33623a9e33a12ff2ed3ba76d6ddfc5da677ab76252/icu_messageformat_parser-0.2.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:84a79450e47be8e51cd91d379186ff950a16b3ee74c1abdf992cf10d88304d80", size = 1106431, upload-time = "2026-11-17T13:38:41.881Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/45/1501c327c68bad9ac1100b9c0189acf46335406e824d1a897dc35515ba39/icu_messageformat_parser-0.2.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:25241245e8721476eb5077263f6dde47f655bb7a2ae88d1b5421335d4205dd40", size = 1131979, upload-time = "2026-11-17T13:38:43.77Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/9d/4b4d8b2d09e6de1a2ca08cb585b834880c9ae89221ca6ca1480beac424c2/icu_messageformat_parser-0.2.0-cp312-abi3-win_amd64.whl", hash = "sha256:e063b86f6a9998429f321bbf6a53bf7e8d8a2244efa73ae220e4e93b884d1072", size = 883143, upload-time = "2026-11-17T13:38:45.329Z" },
+]
+
+[[package]]
 name = "idna"
 version = "3.20"
 source = { registry = "https://pypi.org/simple" }
@@ -1836,6 +1848,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
+    { name = "icu-messageformat-parser" },
     { name = "jsonschema" },
     { name = "jupyterlab" },
     { name = "pytest" },
@@ -1853,6 +1866,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = ">=6" },
+    { name = "icu-messageformat-parser", specifier = ">=0.2.0" },
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "jupyterlab", specifier = ">=4.6.4" },
     { name = "pytest", specifier = ">=9.2.0" },

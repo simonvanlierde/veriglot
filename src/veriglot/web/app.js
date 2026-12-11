@@ -7,7 +7,13 @@ const $ = (id) => document.getElementById(id);
 // Live regions are written only when their text changes, so screen readers announce changes, not keystrokes.
 const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 const note = (text, error = false) => { $("message").textContent = text; $("message").classList.toggle("error", error); };
-const state = { findings: [], decisions: new Map(), outcomes: new Map(), selected: null, dirty: false };
+// modelCsv: the last imported CSV with model findings, posted again on each load so they are rechecked.
+const state = { findings: [], decisions: new Map(), outcomes: new Map(), selected: null, dirty: false, modelCsv: null, errors: 0 };
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// Only the last two parts of a catalog path (nl/messages.po:8): a full path shows home folders
+// in screenshots and wraps over several lines on a phone.
+const shortContext = (context) => context.replace(/^[^;]*\/([^/;]+\/[^/;]+)(?=;|$)/, "$1");
+const ORIGIN = { check: "Check", model: "Model" };
 
 async function api(path, body) {
   const options = { headers: { "X-Veriglot-Token": token } };
@@ -56,16 +62,16 @@ function visible(text) {
 
 const decisionOf = (id) => state.decisions.get(id);
 const filtered = () => {
-  const [loc, kind, sev] = ["f-locale", "f-kind", "f-severity"].map((id) => $(id).value);
+  const [loc, kind, sev, origin] = ["f-locale", "f-kind", "f-severity", "f-origin"].map((id) => $(id).value);
   const q = $("f-text").value.toLowerCase();
   return state.findings.filter((f) =>
-    (!loc || f.locale === loc) && (!kind || f.kind === kind) && (!sev || f.severity === sev) &&
+    (!loc || f.locale === loc) && (!kind || f.kind === kind) && (!sev || f.severity === sev) && (!origin || f.origin === origin) &&
     (!q || [f.key, f.source, f.target, f.message].some((t) => t.toLowerCase().includes(q))));
 };
 
-function fillSelect(select, values) {
+function fillSelect(select, values, labels = {}) {
   const current = select.value;
-  select.replaceChildren(el("option", { value: "" }, "All"), ...values.map((v) => el("option", { value: v }, v)));
+  select.replaceChildren(el("option", { value: "" }, "All"), ...values.map((v) => el("option", { value: v }, labels[v] ?? v)));
   select.value = values.includes(current) ? current : "";
 }
 
@@ -80,28 +86,43 @@ function render() {
     const button = el("button", { type: "button", tabIndex: f.id === state.selected ? 0 : -1 },
       el("span", { className: `sev-${f.severity}` }, f.severity),
       el("span", { className: "key" }, `${f.locale} ${f.key} [${f.kind}]`),
+      el("span", { className: `origin ${f.origin}` }, ORIGIN[f.origin] + (f.stale ? ", stale" : "")),
       el("span", { className: `badge ${badge}` }, badge));
     if (f.id === state.selected) button.setAttribute("aria-current", "true");
     button.dataset.id = f.id;
     return el("li", {}, button);
   }));
+  if (!rows.length) list.append(el("li", { className: "none" }, emptyText()));
   say("shown", `${rows.length} of ${state.findings.length} findings shown`);
   const decided = [...state.decisions.values()].filter((d) => d.decision).length;
   say("counter", `${decided} decided${state.dirty ? ", unsaved changes" : ""}`);
   $("counter").classList.toggle("dirty", state.dirty);
+  // aria-disabled, not disabled: the button keeps focus after a save empties the list of decisions.
+  // The reason is linked only while it applies: a hidden element named by aria-describedby is still read out.
+  for (const id of ["save", "preview"]) {
+    $(id).setAttribute("aria-disabled", String(decided === 0));
+    if (decided === 0) $(id).setAttribute("aria-describedby", "save-why"); else $(id).removeAttribute("aria-describedby");
+  }
+  $("save-why").hidden = decided > 0;
   renderDetail();
+}
+
+function emptyText() {
+  if (state.findings.length) return "No finding matches these filters. Reset filters shows them all.";
+  if (state.errors) return "No findings in the catalogs that could be read.";
+  return "No findings: the catalogs pass every check.";
 }
 
 function renderDetail() {
   const body = $("detail-body");
   const f = state.findings.find((x) => x.id === state.selected);
-  if (!f) { body.replaceChildren(el("p", {}, "No finding selected.")); return; }
+  if (!f) { body.replaceChildren(el("p", {}, state.findings.length ? "No finding selected." : "Nothing to review.")); return; }
   const d = decisionOf(f.id);
   const o = state.outcomes.get(f.id);
   const text = (title, value) => el("div", { className: "text" }, el("h3", {}, title), el("pre", {}, visible(value)));
   const meta = el("dl", {});
   for (const [k, v] of [["Key", f.key], ["Locale", f.locale], ["Kind", f.kind], ["Severity", f.severity],
-    ["Problem", f.message], ["Context", f.context || "(none)"]]) meta.append(el("dt", {}, k), el("dd", {}, v));
+    ["Found by", foundBy(f)], ["Problem", f.message], ["Context", shortContext(f.context) || "(none)"]]) meta.append(el("dt", {}, k), el("dd", {}, v));
   const choice = (name, label, key, disabled = false) => {
     const b = el("button", { type: "button", disabled }, `${label} (${key})`);
     b.setAttribute("aria-pressed", String(d?.decision === name));
@@ -125,6 +146,12 @@ function renderDetail() {
   }
   if (o) parts.push(el("p", { className: `badge ${o.status}` }, `Last result: ${outcomeText(o)}`));
   body.replaceChildren(...parts);
+}
+
+function foundBy(f) {
+  if (f.origin !== "model") return "Deterministic check";
+  if (!f.stale) return "Model review (imported CSV)";
+  return "Model review (imported CSV). The text changed after the review, so saving this finding is rejected as stale.";
 }
 
 const outcomeText = (o) => `${o.status}${o.reason ? `: ${o.reason}` : ""}${o.detail ? ` (${o.detail})` : ""}`;
@@ -206,10 +233,13 @@ async function save(dryRun) {
   } catch (error) { note(`Save failed: ${error.message}`, true); }
 }
 
-async function load() {
+// model: findings from an import that just ran; otherwise the last imported CSV is checked again.
+async function load(model) {
   const data = await (await api("/api/findings")).json();
-  state.findings = data.findings;
-  const ids = new Set(data.findings.map((f) => f.id));
+  if (!model && state.modelCsv) model = (await (await api("/api/import", { csv: state.modelCsv })).json()).findings;
+  state.findings = [...data.findings, ...(model ?? [])];
+  state.errors = data.errors.length;
+  const ids = new Set(state.findings.map((f) => f.id));
   const gone = [...state.decisions.keys()].filter((id) => !ids.has(id));
   gone.forEach((id) => state.decisions.delete(id));
   if (gone.length) state.dirty = state.decisions.size > 0;
@@ -218,14 +248,15 @@ async function load() {
   data.errors.forEach((e) => notes.push(`${e.locale}: ${e.message}.`));
   if (notes.length) note(`${$("message").textContent} ${notes.join(" ")}`.trim(), $("message").classList.contains("error"));
   fillSelect($("f-locale"), data.locales);
-  fillSelect($("f-kind"), [...new Set(data.findings.map((f) => f.kind))].sort());
-  fillSelect($("f-severity"), [...new Set(data.findings.map((f) => f.severity))]);
+  fillSelect($("f-kind"), [...new Set(state.findings.map((f) => f.kind))].sort());
+  fillSelect($("f-severity"), [...new Set(state.findings.map((f) => f.severity))]);
+  fillSelect($("f-origin"), [...new Set(state.findings.map((f) => f.origin))], ORIGIN);
   render();
 }
 
 async function exportCsv() {
   const decisions = rowsToSend().map(({ id, fingerprint, decision, edited, note }) => ({ id, fingerprint, decision, edited, note }));
-  const csv = await (await api("/api/export", { decisions })).blob();
+  const csv = await (await api("/api/export", { decisions, ...(state.modelCsv && { csv: state.modelCsv }) })).blob();
   const link = el("a", { href: URL.createObjectURL(csv), download: "veriglot-review.csv" });
   link.click();
   URL.revokeObjectURL(link.href);
@@ -233,7 +264,9 @@ async function exportCsv() {
 
 async function importCsv(file) {
   try {
-    const { rows } = await (await api("/api/import", { csv: await file.text() })).json();
+    const text = await file.text();
+    const { rows, findings } = await (await api("/api/import", { csv: text })).json();
+    if (findings.length) { state.modelCsv = text; await load(findings); }
     let used = 0;
     for (const r of rows.filter((x) => x.decision)) {
       if (!state.findings.some((f) => f.id === r.id)) continue;
@@ -241,8 +274,12 @@ async function importCsv(file) {
         edited: r.edited ?? "", note: r.note });
       used += 1;
     }
-    state.dirty = used > 0;
-    note(`Imported ${used} decisions from ${rows.length} rows.`);
+    // Earlier decisions may still be unsaved, so an import never clears the flag.
+    state.dirty ||= used > 0;
+    const stale = findings.filter((f) => f.stale).length;
+    const parts = [`Imported ${findings.length ? `${plural(findings.length, "model finding")} and ` : ""}${plural(used, "decision")} from ${plural(rows.length, "row")}.`];
+    if (stale) parts.push(`${plural(stale, "model finding")} marked stale: the text changed after the review.`);
+    note(parts.join(" "));
     render();
   } catch (error) { note(`Import failed: ${error.message}`, true); }
 }
@@ -266,6 +303,8 @@ $("list").addEventListener("click", (e) => {
 });
 $("filters").addEventListener("input", render);
 $("filters").addEventListener("submit", (e) => e.preventDefault());
+// The reset event fires before the fields change back.
+$("filters").addEventListener("reset", () => setTimeout(render));
 $("save").addEventListener("click", () => save(false));
 $("preview").addEventListener("click", () => save(true));
 $("export").addEventListener("click", exportCsv);

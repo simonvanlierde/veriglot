@@ -43,13 +43,17 @@ Each finding has a stable `id` (`<locale>:<key>:<kind>`), the source and target 
 | `whitespace` | warning | leading or trailing whitespace, or a newline count, that differs from the source |
 | `tag` | error | rich-text tags such as `<contrib>` or `<0>` missing or added, outside branches and per branch |
 | `fuzzy` | info | an entry marked `#, fuzzy` |
+| `duplicate` | error | a key defined more than once in the target catalog (a `.po` msgid in any context, or a JSON key); the check keeps the first `.po` definition and the last JSON one, as Babel and `JSON.parse` do, and `apply` refuses to write that key |
 | `meaning`, `omission`, `addition`, `terminology`, `register`, `grammar` | per finding | only `review-model` reports these (it also uses `untranslated`) |
 
 Branches are compared one by one with the source branch of the same key, else with the
 source `other` branch, so a locale may have more or fewer plural categories than the source.
+A plural or select nested in a branch is compared with the one at the same place in the
+source, so each occurrence is checked, not only the first.
 
 Exit code 0 means no error findings, 1 means some, 2 is a usage error and 3 means a file
-could not be read or is malformed (the message names the line); 130 means it was interrupted.
+could not be read or is malformed (the message names the line); 4 means a model run finished
+but some answers failed (`review-model`, `bench run`); 130 means it was interrupted.
 
 To apply a review, fill in the `decision` column of the CSV (`accept` writes `proposed`,
 `edit` writes `edited`, `reject` or empty leaves the entry) and run:
@@ -59,13 +63,13 @@ veriglot apply src/locales/nl/messages.po review.csv --source src/locales/en/mes
 ```
 
 Every row is reported as applied, rejected (with the reason: `stale`, `unknown`,
-`invalid`, `read-only`, `catalog changed`, ...) or skipped (`other locale`, `resolved` by an
+`invalid`, `read-only`, `duplicate`, `catalog changed`, ...) or skipped (`other locale`, `resolved` by an
 earlier row, `already applied`, ...). Rows for other locales are skipped, so one sheet with
 every locale can be applied to each catalog in turn. Only the changed `msgstr` lines are
 rewritten; a key the catalog lacks is added at the end with the extracted comments,
 references, flags and `msgctxt` of its source entry. A `fuzzy` flag on a written entry is
 dropped; editing a fuzzy entry to its current text confirms it. The file is replaced atomically, and not at all if it changed
-since it was read.
+since it was read. A symlinked catalog stays a symlink: its target file is replaced.
 
 Text cells that a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`, a
 tab or a carriage return) are written with one leading `'`, which `apply` strips again.
@@ -81,7 +85,10 @@ Prints a URL such as `http://127.0.0.1:41873/#token=...` and opens it in a brows
 kind, severity or text; move with `j`/`k` or the arrow keys; `a` accepts the proposed text, `r`
 rejects, `e` edits, `c` clears. Save applies the decisions with the same code as
 `veriglot apply` and shows each row as applied, rejected or skipped with the reason. Export
-and import use the review CSV columns. See [accessibility](docs/accessibility.md).
+and import use the review CSV columns. Importing a `review-model` CSV adds the model's
+findings to the list, labelled Model, beside the checks' findings; a model finding whose text
+changed since the review is marked stale, and saving it is rejected. See
+[accessibility](docs/accessibility.md).
 
 CRediT role names (`https://credit.niso.org/contributor-roles/...`) are vendored and
 never written; `--read-only GLOB` protects more keys.
@@ -104,7 +111,7 @@ veriglot review-model src/locales/en/messages.po src/locales/nl/messages.po \
 - Answers are constrained to a JSON schema (`structured_outputs`; `--constraint response_format` for
   servers that use that field, `none` to skip), validated again, checked for `finish_reason`, and
   retried once. An entry that still fails is reported on stderr and in the JSON `errors`, and the
-  exit code is 3.
+  exit code is 4 (a partial run); it is 3 if every entry failed.
 - Every call is appended to `--log` (default `veriglot-model.log.jsonl`): model, server version,
   prompt name and SHA-256, a `request_sha256` of the base URL, server version, model, settings, schema
   and rendered prompt, attempt, finish reason, token counts and the raw answer.
@@ -155,7 +162,7 @@ veriglot bench score data/bench/items.jsonl data/bench/runs/m1
 `bench make` prints a JSON object with `schema_version`, the items `path`, the counts per language and
 kind, and `errors`. `bench run` appends each answer as it arrives, asks again for failed ones when rerun
 into the same `--out` (and for one whose line a stopped run cut off) (and refuses a different model, prompt or items there), prints the manifest with
-`schema_version`, `run_dir`, `failed` and `errors`, and exits 3 if any answer failed. An unknown `--modes`
+`schema_version`, `run_dir`, `failed` and `errors`, and exits 4 if some answers failed, 3 if all did. An unknown `--modes`
 value is a usage error (exit 2). `bench score --format json` prints the cells of each run and mode
 (`k`, `n`, `failed`, `kind_match`, `rate`, `interval`) instead of the Markdown table. A MetricX-24
 quality-estimation baseline comes from `uv run scripts/metricx_qe.py` (it needs a GPU and a checkout of

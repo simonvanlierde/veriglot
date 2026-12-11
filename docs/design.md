@@ -54,7 +54,7 @@ API, all JSON except the CSV export:
 Local-server safety: it binds 127.0.0.1 (a random free port unless `--port`), answers only
 requests whose `Host` is `127.0.0.1:<port>` or `localhost:<port>` (DNS rebinding), needs a
 per-run random token in the `X-Veriglot-Token` header on every `/api` call, sends no CORS
-headers, limits request bodies to 1 MiB and serves only its three static files with a
+headers, limits request bodies to 8 MiB and serves only its three static files with a
 strict Content-Security-Policy. The URL carries the token in the fragment, which browsers
 do not send. A stale fingerprint keeps a decision from overwriting newer text: the page
 sends the fingerprint from when the decision was made, and apply rejects it as `stale`.
@@ -92,7 +92,10 @@ whose msgids are keys and whose `en` msgstrs are the source text. The modules:
   and kept. It writes a changed `msgstr` in place, leaving every other byte as it was
   except a `fuzzy` flag on that entry. Lines are counted on `\n` only, as Babel counts
   them, and the writer checks that each located block holds the entry's msgid. It
-  refuses to write when the file changed since it was read and replaces the file atomically.
+  refuses to write when the file changed since it was read and replaces the file atomically
+  (the target of a symlink, so the link stays). A key defined twice is kept once and listed
+  in `Catalog.duplicates`; Babel merges a msgid repeated in one context without a word, so
+  the reader counts msgid lines itself.
 - `review` holds the checks and the `Finding` type. Plural categories come from Babel's
   CLDR data; a category is required only if it selects an integer below 1000 that no
   `=N` branch covers (after subtracting `offset:`), so French `many` (millions) falls back

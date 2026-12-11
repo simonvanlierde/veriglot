@@ -35,7 +35,7 @@ class Outcome:
     reason: str
     """Empty when applied. Skipped: ``other locale``, ``declined``, ``undecided``,
     ``already applied`` or ``resolved`` (an earlier row in the run fixed it). Rejected:
-    ``unknown``, ``invalid decision``, ``invalid``, ``read-only``, ``unsupported``, ``stale``
+    ``unknown``, ``invalid decision``, ``invalid``, ``read-only``, ``unsupported``, ``duplicate``, ``stale``
     or ``catalog changed``."""
     detail: str = ""
     text: str | None = None
@@ -127,6 +127,8 @@ def _decide(  # noqa: C901, PLR0911, PLR0912 - one return per outcome keeps the 
         return rejected("read-only", f"{key!r} is vendored; fix it upstream", text)
     if target.path.suffix != ".po":
         return rejected("unsupported", f"{target.path.suffix} catalogs are check-only", text)
+    if key in target.duplicates:
+        return rejected("duplicate", f"{key!r} is defined more than once; remove the extra definitions first", text)
     # Writing unchanged text to a fuzzy entry confirms it: the write drops the flag.
     fuzzy = key in target.entries and target.entries[key].fuzzy and key not in changes
     # A key the target lacks is checked as an empty translation, as check reports it, and written as a new entry.

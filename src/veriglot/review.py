@@ -39,6 +39,7 @@ class Kind(StrEnum):
     WHITESPACE = "whitespace"
     TAG = "tag"
     FUZZY = "fuzzy"
+    DUPLICATE = "duplicate"
     # Kinds only a model review reports; the deterministic checks never produce them.
     MEANING = "meaning"
     OMISSION = "omission"
@@ -65,6 +66,7 @@ KIND_HELP: dict[Kind, tuple[str, str]] = {
     Kind.WHITESPACE: ("warning", "leading or trailing whitespace, or a newline count, that differs from the source"),
     Kind.TAG: ("error", "rich-text tags such as <contrib> or <0> missing or added"),
     Kind.FUZZY: ("info", "an entry marked #, fuzzy"),
+    Kind.DUPLICATE: ("error", "a key defined more than once in the target catalog; one definition is ignored"),
     Kind.MEANING: ("per finding", "the translation says something different from the source"),
     Kind.OMISSION: ("per finding", "part of the source meaning is missing from the translation"),
     Kind.ADDITION: ("per finding", "the translation adds meaning the source does not have"),
@@ -129,6 +131,14 @@ def check_catalogs(source: Catalog, target: Catalog, read_only: tuple[str, ...] 
                 findings += _finding(
                     target.locale, key, src.text, entry.text, context, Kind.FUZZY, Severity.INFO, message
                 )
+    for key, lines in target.duplicates.items():
+        entry = target.entries[key]
+        where = target.path.as_posix()
+        places = ", ".join(f"{where}:{n}" if n else where for n in lines)
+        message = [f"defined {len(lines) + 1} times; the other definitions at {places} are ignored"]
+        context = _context(target, key, read_only)
+        src_text = source.entries[key].text if key in source.entries else ""
+        findings += _finding(target.locale, key, src_text, entry.text, context, Kind.DUPLICATE, Severity.ERROR, message)
     for key, entry in target.entries.items():
         if key not in source.entries:
             context = _context(target, key, read_only)
@@ -273,36 +283,57 @@ def _categories(locale: str, kind: str) -> dict[str, frozenset[int]] | None:
 
 
 def _branch_issues(locale: str, src: Shape, tgt: Shape) -> list[Issue]:
+    """Compare each branching argument with the target's at the same place, in name order.
+
+    The n-th argument at a place pairs with the n-th at that place in the target. The first
+    occurrence of a name with no such partner falls back to the target's first occurrence, so
+    a target may nest a plural differently from the source.
+    """
     issues: list[Issue] = []
-    for name in sorted(src.names & tgt.names):
-        s, t = src.complex.get(name), tgt.complex.get(name)
-        if s is None:
-            continue  # a target may add plural or select branches where the source has none
-        if t is None:
-            cats = _categories(locale, s.kind)
-            # Japanese and Chinese have only "other", so a plain {count} is complete there.
-            if not (s.kind != "select" and cats is not None and set(cats) == {"other"}):
-                issues.append((Kind.PLURAL, Severity.ERROR, f"{{{name}}} has no {s.kind} branches"))
-            continue
-        if s.kind != t.kind:
-            issues.append(
-                (Kind.PLURAL, Severity.ERROR, f"{{{name}}} is {t.kind} in the target, {s.kind} in the source")
-            )
-            continue
-        issues += _per_branch(locale, name, s, t)
-        keys = frozenset(t.branches)
-        if t.kind == "select":
-            if missing := sorted(set(s.branches) - keys - {"other"}):
-                issues.append((Kind.PLURAL, Severity.WARNING, f"{{{name}}} lacks select branches {', '.join(missing)}"))
-            if extra := sorted(keys - set(s.branches)):
-                message = f"{{{name}}} has select branches not in the source: {', '.join(extra)}"
-                issues.append((Kind.PLURAL, Severity.WARNING, message))
-            continue
-        issues += [(Kind.PLURAL, sev, m) for sev, m in _category_issues(locale, name, t)]
-    return issues
+    tgt_at: dict[tuple[str, ...], list[Arg]] = {}
+    for path, arg in tgt.args:
+        tgt_at.setdefault(path, []).append(arg)
+    seen: Counter[tuple[str, ...]] = Counter()
+    for path, s in sorted(src.args, key=lambda pa: pa[0][-1]):  # stable: document order within a name
+        name = path[-1]
+        n, seen[path] = seen[path], seen[path] + 1
+        if name not in tgt.names:
+            continue  # reported as a missing placeholder
+        at = tgt_at.get(path, [])
+        t = at[n] if n < len(at) else tgt.complex.get(name) if s is src.complex[name] else None
+        if t is None and s is not src.complex[name]:
+            continue  # a later occurrence the target has no partner for
+        label = f"{{{name}}}" if len(path) == 1 else f"{{{name}}} (in " + _place(path[:-1]) + ")"
+        issues += _arg_issues(locale, name, label, s, t)
+    return list(dict.fromkeys(issues))  # one "no CLDR rules" line, however many plurals
 
 
-def _per_branch(locale: str, name: str, s: Arg, t: Arg) -> list[Issue]:
+def _place(path: tuple[str, ...]) -> str:
+    return ", ".join(f"{{{path[i]}}} {path[i + 1]!r}" for i in range(0, len(path), 2))
+
+
+def _arg_issues(locale: str, name: str, label: str, s: Arg, t: Arg | None) -> list[Issue]:
+    if t is None:
+        cats = _categories(locale, s.kind)
+        # Japanese and Chinese have only "other", so a plain {count} is complete there.
+        if not (s.kind != "select" and cats is not None and set(cats) == {"other"}):
+            return [(Kind.PLURAL, Severity.ERROR, f"{label} has no {s.kind} branches")]
+        return []
+    if s.kind != t.kind:
+        return [(Kind.PLURAL, Severity.ERROR, f"{label} is {t.kind} in the target, {s.kind} in the source")]
+    issues = _per_branch(locale, name, label, s, t)
+    keys = frozenset(t.branches)
+    if t.kind == "select":
+        if missing := sorted(set(s.branches) - keys - {"other"}):
+            issues.append((Kind.PLURAL, Severity.WARNING, f"{label} lacks select branches {', '.join(missing)}"))
+        if extra := sorted(keys - set(s.branches)):
+            message = f"{label} has select branches not in the source: {', '.join(extra)}"
+            issues.append((Kind.PLURAL, Severity.WARNING, message))
+        return issues
+    return issues + [(Kind.PLURAL, sev, m) for sev, m in _category_issues(locale, label, t)]
+
+
+def _per_branch(locale: str, name: str, label: str, s: Arg, t: Arg) -> list[Issue]:
     """Compare each target branch with the source branch of the same key, else source 'other'.
 
     Branch counts differ by locale, so names, ``#`` and tags are compared branch by branch
@@ -313,7 +344,7 @@ def _per_branch(locale: str, name: str, s: Arg, t: Arg) -> list[Issue]:
     cats = _categories(locale, s.kind) if counted else None
     for key, tb in t.branches.items():
         sb = s.branches.get(key, _other(s))
-        where = f"{{{name}}} branch {key!r}"
+        where = f"{label} branch {key!r}"
         # A branch for one number (=0, or Dutch "one") may spell it out.
         single = key.startswith("=") or (cats is not None and len(cats.get(key, ())) == 1)
         # In a plural, {n} and # both show the number, so they stand in for each other.
@@ -328,7 +359,7 @@ def _per_branch(locale: str, name: str, s: Arg, t: Arg) -> list[Issue]:
     return issues
 
 
-def _category_issues(locale: str, name: str, arg: Arg) -> list[tuple[Severity, str]]:
+def _category_issues(locale: str, label: str, arg: Arg) -> list[tuple[Severity, str]]:
     cats = _categories(locale, arg.kind)
     if cats is None:
         return [(Severity.WARNING, f"no CLDR plural rules for locale {locale!r}")]
@@ -337,10 +368,10 @@ def _category_issues(locale: str, name: str, arg: Arg) -> list[tuple[Severity, s
     named = {k for k in arg.branches if not k.startswith("=")}
     issues: list[tuple[Severity, str]] = []
     if unknown := sorted(named - set(cats)):
-        issues.append((Severity.WARNING, f"{{{name}}} has categories {locale} never selects: {', '.join(unknown)}"))
+        issues.append((Severity.WARNING, f"{label} has categories {locale} never selects: {', '.join(unknown)}"))
     # A missing category matters only if it selects an integer no exact branch covers.
     if missing := sorted(c for c, ns in cats.items() if c not in named and c != "other" and ns - exact):
-        issues.append((Severity.WARNING, f"{{{name}}} lacks {locale} categories {', '.join(missing)}"))
+        issues.append((Severity.WARNING, f"{label} lacks {locale} categories {', '.join(missing)}"))
     return issues
 
 

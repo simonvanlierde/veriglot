@@ -13,11 +13,10 @@ import re
 from typing import TYPE_CHECKING, TextIO
 
 from veriglot.apply import DecisionRow
+from veriglot.review import Finding, Kind, Severity
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
-
-    from veriglot.review import Finding
 
 # Shared with Sensebank's review CSV: keep names and order.
 COLUMNS = (
@@ -72,6 +71,41 @@ def write_findings(
                 "note": escape_cell(made.note) if made else "",
             }
         )
+
+
+_FINDING_COLUMNS = COLUMNS[: COLUMNS.index("decision")]
+
+
+def read_findings(stream: TextIO) -> list[Finding]:
+    """Read the finding columns of a review CSV, as ``check`` and ``review-model`` write it.
+
+    A CSV without every finding column, such as a decisions-only sheet, gives no findings.
+
+    Raises:
+        ValueError: a row has an unknown kind or severity.
+    """
+    reader = csv.DictReader(stream)
+    if not set(_FINDING_COLUMNS) <= set(reader.fieldnames or ()):
+        return []
+    found = []
+    for row in reader:
+        cells = {k: unescape_cell(row[k] or "") if k in _TEXT else row[k] or "" for k in _FINDING_COLUMNS}
+        found.append(
+            Finding(
+                id=cells["id"],
+                locale=cells["locale"],
+                key=cells["key"],
+                kind=Kind(cells["kind"]),
+                severity=Severity(cells["severity"]),
+                source=cells["source"],
+                target=cells["target"],
+                context=cells["context"],
+                message=cells["message"],
+                proposed=cells["proposed"] or None,
+                fingerprint=cells["fingerprint"],
+            )
+        )
+    return found
 
 
 def read_decisions(stream: TextIO) -> list[DecisionRow]:

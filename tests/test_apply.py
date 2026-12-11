@@ -229,3 +229,13 @@ def test_insert_keeps_stale_read_only_validation_and_check_only_rules(tmp_path: 
     assert statuses(apply_decisions(SOURCE, load_catalog(json_target), rows)) == [
         ("stepContributors:missing", "rejected", "unsupported")
     ]
+
+
+def test_duplicated_key_is_not_written(target: Path):
+    text = target.read_text(encoding="utf-8")
+    target.write_text(text + '\nmsgid "cancel"\nmsgstr "Afbreken"\n', encoding="utf-8")
+    before = target.read_bytes()
+    rows = [row("cancel", "untranslated", "Cancel", "Cancel", "edit", edited="Annuleren")]
+    report = apply_decisions(SOURCE, load_catalog(target), rows)
+    assert statuses(report) == [("cancel:untranslated", "rejected", "duplicate")]
+    assert target.read_bytes() == before

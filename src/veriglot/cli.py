@@ -34,7 +34,10 @@ exit codes:
   0  no error findings (check) or no rejected decisions (apply)
   1  error findings, or rejected decisions
   2  usage error
-  3  could not run: unreadable file, bad catalog or decisions CSV, or a model call failed
+  3  could not run: unreadable file, bad catalog or decisions CSV, the model server could
+     not be reached, every model answer failed, or the run stopped early
+  4  partial model run (review-model, bench run): some answers failed, the output holds
+     the rest; a rerun (review-model: with the same --log) asks again only for those
   130  interrupted (Ctrl-C)
 """
 
@@ -155,7 +158,10 @@ def _bench_parser(sub: argparse._SubParsersAction) -> None:
     make.add_argument("--controls", type=int, default=50, help="clean strings per language (default 50)")
     make.add_argument("--per-kind", type=int, default=12, help="most scripted planted errors per kind and language")
     brun = bench_sub.add_parser(
-        "run", help="ask a model about every item, review prompt and direct judge; prints the manifest as JSON"
+        "run",
+        help="ask a model about every item, review prompt and direct judge; prints the manifest as JSON",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     brun.set_defaults(format="json")
     brun.add_argument("items", type=Path, help="items.jsonl from `bench make`")
@@ -367,6 +373,8 @@ def _review_model(args: argparse.Namespace) -> int:
     for e in errors:
         print(f"error: {e['message']}", file=sys.stderr)
     code = _emit(findings, args.format, errors)
+    if code == 3 and stopped is None and any(not r.failure for r in results.values()):
+        code = 4
     return _die_of_sigint() if isinstance(stopped, KeyboardInterrupt) else code
 
 
@@ -491,7 +499,7 @@ def _bench(args: argparse.Namespace) -> int:
         print(json.dumps(_envelope(errors, run_dir=args.out.as_posix(), **manifest), indent=2))
         if failed:
             print(f"error: {message}; rerun to retry them", file=sys.stderr)
-            return 3
+            return 4 if failed < manifest["n_items"] * len(manifest["modes"]) else 3
         return 0
     if not args.runs and not args.qe:
         _parser().error("bench score: give at least one run directory or --qe")

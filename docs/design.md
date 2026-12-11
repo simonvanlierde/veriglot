@@ -54,7 +54,7 @@ API, all JSON except the CSV export:
 Local-server safety: it binds 127.0.0.1 (a random free port unless `--port`), answers only
 requests whose `Host` is `127.0.0.1:<port>` or `localhost:<port>` (DNS rebinding), needs a
 per-run random token in the `X-Veriglot-Token` header on every `/api` call, sends no CORS
-headers, limits request bodies to 1 MiB and serves only its three static files with a
+headers, limits request bodies to 8 MiB and serves only its three static files with a
 strict Content-Security-Policy. The URL carries the token in the fragment, which browsers
 do not send. A stale fingerprint keeps a decision from overwriting newer text: the page
 sends the fingerprint from when the decision was made, and apply rejects it as `stale`.

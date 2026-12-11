@@ -20,6 +20,7 @@ All notable changes are recorded here, following [Keep a Changelog](https://keep
 
 ### Changed
 
+- The README is now a short start for a new reader: what veriglot is for, install with `uvx`, and a first run on the shipped test catalogs. The full command reference moved to `docs/usage.md`.
 - The review page shows Source, Translation and Proposed side by side on wide screens; on narrow screens, picking a finding scrolls its detail into view. Save is the main header action, CSV export and import are quieter links, unsaved changes are marked in the counter, and the key help is folded under "Keys and markers". Edit on a finding with no translation and no proposal starts from the source text, selected, instead of an empty box.
 - `veriglot apply` and the review page add a source key the target `.po` lacks as a new entry at the end of the file, with the source entry's extracted comments, references, flags (without `fuzzy`) and `msgctxt`, in the file's line ending; such rows were rejected as `unknown` before. JSON catalogs stay check-only.
 

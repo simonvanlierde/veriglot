@@ -182,3 +182,19 @@ def test_kinds_lists_every_kind_and_who_reports_it(capsys: pytest.CaptureFixture
     assert by_kind["placeholder"]["reported_by"] == ["check"]
     assert main(["kinds"]) == 0
     assert "whitespace" in capsys.readouterr().out
+
+
+def test_readme_walkthrough(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    """The README's first run: check, accept the proposed fix in the sheet, preview the apply."""
+    assert main(["check", EN, BROKEN, "--format", "csv"]) == 1
+    rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
+    assert len(rows) == 10
+    (row,) = [r for r in rows if r["key"] == "output.labelSeparator"]
+    row["decision"] = "accept"
+    sheet = tmp_path / "review.csv"
+    with sheet.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    assert main(["apply", BROKEN, str(sheet), "--source", EN, "--dry-run"]) == 0
+    assert "applied 1, rejected 0, skipped 9" in capsys.readouterr().out

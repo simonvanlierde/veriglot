@@ -50,9 +50,10 @@ page on 127.0.0.1 until you press Ctrl-C.
 | `review SOURCE TARGET...` | review the findings in a local web page |
 | `review-model SOURCE TARGET...` | ask a language model on a local server for suggestions |
 | `kinds` | list the finding kinds |
-| `bench` | the planted-error benchmark for model review |
+| `bench` | the planted-error benchmark for model review, and blind rater sheets for its precision |
 
-Exit codes: 0 no errors, 1 errors found or decisions rejected, 2 usage error, 3 could not run, 130 interrupted.
+Exit codes: 0 no errors, 1 errors found or decisions rejected, 2 usage error, 3 could not run, 4 a model run in
+which some answers failed, 130 interrupted.
 `veriglot <command> --help` lists each command's options.
 
 [Using veriglot](docs/usage.md) has every finding kind, the review sheet, the web page, model review and the

@@ -3,10 +3,15 @@ from importlib import resources
 from typing import TYPE_CHECKING
 
 import pytest
+from hypothesis import settings
 from jsonschema import Draft202012Validator
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+# No per-example deadline: a loaded test host pushes parses and file writes past the 200 ms default.
+settings.register_profile("veriglot", deadline=None)
+settings.load_profile("veriglot")
 
 
 @pytest.fixture

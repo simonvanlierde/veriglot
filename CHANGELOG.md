@@ -6,6 +6,7 @@ All notable changes are recorded here, following [Keep a Changelog](https://keep
 
 ### Added
 
+- `veriglot review-model` and `bench run` exit 4 when some answers failed (a partial run), so a script can tell a partial run from one that could not run; they exit 3 for a server that cannot be reached, a run that stops early, or every answer failing.
 - `veriglot review-model --format jsonl` prints each finding as its entry is answered, in completion order, and a summary line last; a terminal shows `reviewed N/M` progress on stderr, except with `--format json` or `jsonl`; a rerun given `--log` explicitly reuses the answers in that log (matched by a new `request_sha256` log field) and asks only for the rest; Ctrl-C or a run that stops on an error still prints the findings answered so far.
 - `veriglot kinds` lists the finding kinds, their severity and the command that reports them; `bench score --format json` prints the score cells.
 - `src/veriglot/findings.schema.json` describes the `check` and `review-model` JSON and JSON Lines output.

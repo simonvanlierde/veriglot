@@ -52,7 +52,8 @@ A plural or select nested in a branch is compared with the one at the same place
 source, so each occurrence is checked, not only the first.
 
 Exit code 0 means no error findings, 1 means some, 2 is a usage error and 3 means a file
-could not be read or is malformed (the message names the line); 130 means it was interrupted.
+could not be read or is malformed (the message names the line); 4 means a model run finished
+but some answers failed (`review-model`, `bench run`); 130 means it was interrupted.
 
 To apply a review, fill in the `decision` column of the CSV (`accept` writes `proposed`,
 `edit` writes `edited`, `reject` or empty leaves the entry) and run:
@@ -107,7 +108,7 @@ veriglot review-model src/locales/en/messages.po src/locales/nl/messages.po \
 - Answers are constrained to a JSON schema (`structured_outputs`; `--constraint response_format` for
   servers that use that field, `none` to skip), validated again, checked for `finish_reason`, and
   retried once. An entry that still fails is reported on stderr and in the JSON `errors`, and the
-  exit code is 3.
+  exit code is 4 (a partial run); it is 3 if every entry failed.
 - Every call is appended to `--log` (default `veriglot-model.log.jsonl`): model, server version,
   prompt name and SHA-256, a `request_sha256` of the base URL, server version, model, settings, schema
   and rendered prompt, attempt, finish reason, token counts and the raw answer.
@@ -158,7 +159,7 @@ veriglot bench score data/bench/items.jsonl data/bench/runs/m1
 `bench make` prints a JSON object with `schema_version`, the items `path`, the counts per language and
 kind, and `errors`. `bench run` appends each answer as it arrives, asks again for failed ones when rerun
 into the same `--out` (and for one whose line a stopped run cut off) (and refuses a different model, prompt or items there), prints the manifest with
-`schema_version`, `run_dir`, `failed` and `errors`, and exits 3 if any answer failed. An unknown `--modes`
+`schema_version`, `run_dir`, `failed` and `errors`, and exits 4 if some answers failed, 3 if all did. An unknown `--modes`
 value is a usage error (exit 2). `bench score --format json` prints the cells of each run and mode
 (`k`, `n`, `failed`, `kind_match`, `rate`, `interval`) instead of the Markdown table. A MetricX-24
 quality-estimation baseline comes from `uv run scripts/metricx_qe.py` (it needs a GPU and a checkout of

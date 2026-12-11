@@ -404,11 +404,19 @@ def test_cli_progress_goes_to_a_terminal_stderr_only(
     assert "reviewed" not in capsys.readouterr().err  # never with JSON output
 
 
+def test_cli_partial_run_exits_four(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    fake_http(monkeypatch, answer(GOOD), *[answer("nope")] * 80)
+    assert main(_model_argv(tmp_path, "--format", "json")) == 4
+    assert json.loads(capsys.readouterr().out)["findings"]
+
+
 def test_cli_rerun_with_the_same_log_asks_only_for_what_failed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     first = fake_http(monkeypatch, *[answer(GOOD)] * 3, *[answer("nope")] * 80)
-    assert main(_model_argv(tmp_path, "--format", "json")) == 3
+    assert main(_model_argv(tmp_path, "--format", "json")) == 4  # partial: some entries answered
     entries = 3 + (_completions(first) - 3) // 2  # each failed entry was asked twice
     capsys.readouterr()
     second = fake_http(monkeypatch, *[answer(GOOD)] * 40)

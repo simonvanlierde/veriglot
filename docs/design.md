@@ -110,7 +110,7 @@ whose msgids are keys and whose `en` msgstrs are the source text. The modules:
   `id,locale,key,kind,severity,source,target,context,message,proposed,fingerprint,decision,edited,note`.
   Text cells a spreadsheet would run as a formula (leading `=`, `+`, `-`, `@`, tab or
   carriage return, possibly after apostrophes) get one leading `'`, stripped again on
-  read. Sensebank's review CSV uses the same rule; it is part of the shared contract.
+  read. Sensebank shares this contract; [decision-csv.md](decision-csv.md) states it.
 
 Flat JSON catalogs are check-only. The per-locale review-status sidecar is not built yet.
 

@@ -213,6 +213,8 @@ await page.waitForFunction(() => document.querySelector("#message")?.textContent
 const imported = await page.textContent("#message");
 check("import reports model findings", imported.includes("3 model findings") && imported.includes("1 model finding marked stale"), imported);
 check("model findings are listed with the checks", (await rows().count()) === checks + 3, `${await rows().count()} rows`);
+const originOptions = await page.locator("#f-origin option").allTextContents();
+check("Found by options match the list labels", JSON.stringify(originOptions) === JSON.stringify(["All", "Check", "Model"]), JSON.stringify(originOptions));
 await page.selectOption("#f-origin", "model");
 const labels = await page.locator("#list .origin").allTextContents();
 check("model findings are labelled", labels.length === 3 && labels.every((l) => l.startsWith("Model")) && labels.some((l) => l.includes("stale")), JSON.stringify(labels));

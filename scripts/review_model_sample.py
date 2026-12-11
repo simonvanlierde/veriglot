@@ -1,4 +1,3 @@
-# ruff: noqa: INP001 - a standalone helper of browser-check.sh
 """Write review-model.csv next to the browser-check catalogs: what `veriglot review-model` would print.
 
 Three model findings on DIR/nl/messages.po; the last was made against older text, so it is stale.

@@ -69,9 +69,9 @@ const filtered = () => {
     (!q || [f.key, f.source, f.target, f.message].some((t) => t.toLowerCase().includes(q))));
 };
 
-function fillSelect(select, values) {
+function fillSelect(select, values, labels = {}) {
   const current = select.value;
-  select.replaceChildren(el("option", { value: "" }, "All"), ...values.map((v) => el("option", { value: v }, v)));
+  select.replaceChildren(el("option", { value: "" }, "All"), ...values.map((v) => el("option", { value: v }, labels[v] ?? v)));
   select.value = values.includes(current) ? current : "";
 }
 
@@ -250,7 +250,7 @@ async function load(model) {
   fillSelect($("f-locale"), data.locales);
   fillSelect($("f-kind"), [...new Set(state.findings.map((f) => f.kind))].sort());
   fillSelect($("f-severity"), [...new Set(state.findings.map((f) => f.severity))]);
-  fillSelect($("f-origin"), [...new Set(state.findings.map((f) => f.origin))]);
+  fillSelect($("f-origin"), [...new Set(state.findings.map((f) => f.origin))], ORIGIN);
   render();
 }
 

@@ -5,3 +5,4 @@ extend-exclude = ["tests/fixtures/", "src/veriglot/bench.py", "tests/test_bench.
 
 [default.extend-words]
 Christiaan = "Christiaan"
+Sie = "Sie"

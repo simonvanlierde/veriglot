@@ -38,4 +38,5 @@ coverage.xml
 
 # Benchmark data is private: the generator is public, the strings and model outputs are not.
 data/bench/
+data/m5/
 *.log.jsonl

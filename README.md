@@ -16,7 +16,7 @@ To keep it installed, run `uv tool install git+https://github.com/simonvanlierde
 
 ## Try it
 
-The repository ships a Dutch catalog with one planted error per check, beside its English source. Clone it and check
+The repository ships a Dutch catalog with ten planted errors, beside its English source. Clone it and check
 the Dutch against the English:
 
 ```sh

@@ -79,7 +79,8 @@ class ReviewServer(ThreadingHTTPServer):
         """The model's own findings among ``rows``, each with True when its texts changed since the review.
 
         Rows of a kind the checks report are left out: the page has the checks' current findings,
-        and a CSV row does not say whether a check or the model reported it.
+        and a CSV row does not say whether a check or the model reported it. So is a row whose id
+        does not match its locale, key and kind (apply reads the id), and a repeated id.
         """
         source = load_catalog(self.source)
         targets = {}
@@ -88,10 +89,13 @@ class ReviewServer(ThreadingHTTPServer):
                 targets[locale] = load_catalog(path)
             except OSError, ValueError, RuntimeError:
                 continue  # findings() reports the locale as unreadable
-        out = []
+        out, seen = [], set()
         for f in rows:
-            if f.kind not in MODEL_ONLY_KINDS or f.locale not in targets:
+            if f.kind not in MODEL_ONLY_KINDS or f.locale not in targets or f.id in seen:
                 continue
+            if f.id != f"{f.locale}:{f.key}:{f.kind}":
+                continue
+            seen.add(f.id)
             src, now = source.entries.get(f.key), targets[f.locale].entries.get(f.key)
             current = fingerprint(src.text if src else "", now.text if now else "")
             out.append((f, current != f.fingerprint))

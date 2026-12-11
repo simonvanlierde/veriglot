@@ -374,6 +374,25 @@ def test_import_loads_review_model_findings(
     assert 'msgid "cancel"\nmsgstr "Annuleren"' in target.read_text(encoding="utf-8")
 
 
+def test_import_drops_model_rows_with_a_mismatched_or_repeated_id(server: ReviewServer):
+    def row(id_: str, key: str, message: str) -> Finding:
+        return Finding(id_, "nl", key, Kind.GRAMMAR, Severity.WARNING, "", "", "", message, None, "x")
+
+    sheet = io.StringIO()
+    # An id that names a check kind would decide the check's finding with the model's fingerprint.
+    write_findings(
+        [
+            row("nl:cancel:grammar", "cancel", "first"),
+            row("nl:cancel:grammar", "cancel", "repeat"),
+            row("nl:cancel:untranslated", "cancel", "id says another kind"),
+            row("nl:other:grammar", "cancel", "id says another key"),
+        ],
+        sheet,
+    )
+    _, _, out = call(server, "POST", "/api/import", {"csv": sheet.getvalue()})
+    assert [(f["id"], f["message"]) for f in json.loads(out)["findings"]] == [("nl:cancel:grammar", "first")]
+
+
 def test_import_of_a_decisions_only_csv_has_no_findings(server: ReviewServer):
     status, _, out = call(
         server, "POST", "/api/import", {"csv": "id,fingerprint,decision\nnl:cancel:untranslated,x,reject\n"}

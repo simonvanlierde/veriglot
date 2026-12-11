@@ -51,7 +51,7 @@ KNOWN_DIFFERENCES = [
 
 
 @pytest.mark.parametrize(("message", "ours", "theirs"), KNOWN_DIFFERENCES)
-def test_known_differences(message: str, ours: bool, theirs: bool):
+def test_known_differences(message: str, *, ours: bool, theirs: bool):
     assert (veriglot_accepts(message), formatjs_accepts(message)) == (ours, theirs)
 
 

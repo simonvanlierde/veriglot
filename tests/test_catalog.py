@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from veriglot.catalog import CatalogChangedError, is_read_only, load_catalog, write_texts
@@ -117,6 +117,7 @@ def test_write_refuses_a_block_that_is_not_the_entry(tmp_path: Path):
 
 @given(st.text())
 @example("\x1e\x0c")
+@settings(deadline=None)  # file writes; a loaded host exceeds the 200 ms default
 def test_written_text_reads_back_and_later_writes_land(text: str):
     with tempfile.TemporaryDirectory() as tmp:
         path = _po(Path(tmp), 'msgid "z"\nmsgstr "Z"\n\nmsgid "a"\nmsgstr "A"\n\nmsgid "b"\nmsgstr "B"\n')

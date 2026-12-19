@@ -10,6 +10,7 @@ on:
     paths:
       - src/veriglot/**
       - scripts/browser-check.*
+      - scripts/browser-check/**
       - scripts/review_model_sample.py
       - tests/fixtures/**
       - pyproject.toml
@@ -20,6 +21,7 @@ on:
     paths:
       - src/veriglot/**
       - scripts/browser-check.*
+      - scripts/browser-check/**
       - scripts/review_model_sample.py
       - tests/fixtures/**
       - pyproject.toml

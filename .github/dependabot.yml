@@ -54,3 +54,13 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
         patterns: ["*"]
+
+  # What scripts/browser-check.sh installs in the Playwright image. playwright must match
+  # the image tag in that script, so it moves with the image, by hand.
+  - package-ecosystem: npm
+    directory: /scripts/browser-check
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    commit-message: {prefix: chore, include: scope}
+    ignore:
+      - dependency-name: playwright

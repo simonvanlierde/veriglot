@@ -1,0 +1,9 @@
+{
+  "name": "veriglot-browser-check",
+  "private": true,
+  "description": "What scripts/browser-check.sh installs in the Playwright image. playwright must match the image tag.",
+  "dependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright": "1.65.1"
+  }
+}
